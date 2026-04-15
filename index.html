@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>即刻复能</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar card">
+        <div class="brand">🤍 即刻复能</div>
+        <nav class="menu">
+          <button class="menu-item active" data-tab="home">首页</button>
+          <button class="menu-item" data-tab="knowledge">健康知识</button>
+          <button class="menu-item" data-tab="sports">体育资讯</button>
+          <button class="menu-item" data-tab="videos">视频专区</button>
+          <button class="menu-item" data-tab="community">互助社区</button>
+          <button class="menu-item" data-tab="therapy">理疗服务</button>
+          <button class="menu-item" data-tab="shop">优选商城</button>
+          <button class="menu-item" data-tab="profile">个人中心</button>
+        </nav>
+        <div class="profile-mini">
+          <h4 id="sideName">访客用户</h4>
+          <p id="sideState">未登录</p>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar card">
+          <div>
+            <h1>你好，<span id="welcomeName">朋友</span> 👋 <span class="health-score">今日健康分 <b id="healthScoreValue">95</b></span></h1>
+            <p id="greetingText">欢迎来到即刻复能</p>
+          </div>
+          <div class="search-row">
+            <input id="search" type="text" placeholder="搜索资讯 / 视频 / 理疗师" />
+            <button id="searchBtn" class="pill-btn">搜索</button>
+          </div>
+        </header>
+
+        <section id="home" class="tab-content active grid-home">
+          <article class="card panel-lg calendar-panel">
+            <div class="panel-head">
+              <h2>训练日历</h2>
+              <span id="todayDate"></span>
+            </div>
+            <p class="notice">点击“今日打卡”后，当天日期会标记为黄色。</p>
+            <div class="calendar-week" id="calendarWeek"></div>
+            <div class="calendar-grid" id="calendarGrid"></div>
+            <div class="calendar-legend">
+              <span><i class="dot today"></i>今天</span>
+              <span><i class="dot done"></i>已打卡</span>
+            </div>
+          </article>
+
+          <article class="card panel-md checkin-panel">
+            <div class="panel-head">
+              <h2>今日训练打卡</h2>
+              <button id="checkinBtn" class="pill-btn">今日打卡</button>
+            </div>
+            <div class="checkin-form">
+              <input id="checkinMinutes" type="number" min="1" max="300" placeholder="训练时长（分钟）" />
+              <input id="checkinType" placeholder="训练类型（如：核心训练）" />
+              <select id="fatigueLevel">
+                <option value="1">很轻松</option>
+                <option value="1.5">有点累</option>
+                <option value="2">很累</option>
+              </select>
+            </div>
+            <p id="checkinMsg" class="notice"></p>
+            <h2>今日康复计划</h2>
+            <div class="plan-grid" id="planGrid"></div>
+          </article>
+
+        </section>
+
+        <section id="knowledge" class="tab-content card">
+          <h2>健康知识</h2>
+          <div id="knowledgeList" class="simple-list"></div>
+        </section>
+
+        <section id="sports" class="tab-content card">
+          <h2>体育资讯</h2>
+          <div id="sportsFeatured"></div>
+          <div id="sportsArticleDetail" class="sports-article-detail hidden"></div>
+          <div id="sportsList" class="simple-list"></div>
+        </section>
+
+        <section id="videos" class="tab-content card">
+          <div class="panel-head">
+            <h2>视频专区</h2>
+          </div>
+          <div class="video-split-layout">
+            <div id="videoCardGrid" class="video-card-grid"></div>
+
+            <article id="videoDetailCard" class="video-detail-card hidden">
+              <button id="videoBackBtn" class="pill-btn ghost">返回视频列表</button>
+              <video id="rehabVideo" controls width="100%" preload="metadata">
+                <source id="rehabVideoSource" src="./video.mp4" type="video/mp4"  />
+              </video>
+              <h3 id="videoDetailTitle">健身60秒：靠墙静蹲的正确姿势，“蹲”错了膝盖损伤不可逆！</h3>
+              <div class="video-detail-actions">
+                <button id="videoFavBtn" class="pill-btn">收藏</button>
+                <button id="startFollowTrainingBtn" class="pill-btn">开启跟练</button>
+              </div>
+              <div class="video-comment-box">
+                <h4>评论区</h4>
+                <div class="comment-row">
+                  <input id="videoCommentInput" placeholder="写下你的评论..." />
+                  <button id="videoCommentBtn" class="pill-btn">发布评论</button>
+                </div>
+                <div id="videoCommentList" class="simple-list"></div>
+              </div>
+            </article>
+          </div>
+
+        </section>
+
+        <section id="followTraining" class="tab-content card">
+          <div class="panel-head">
+            <h2>视频跟练</h2>
+            <button id="followTrainingBackBtn" class="pill-btn ghost">返回视频详情</button>
+          </div>
+          <div class="follow-training-layout">
+            <article class="card inset follow-video-pane">
+              <h3 id="followTrainingTitle">靠墙静蹲跟练</h3>
+              <video id="followTrainingVideo" controls width="100%" preload="metadata">
+                <source id="followTrainingSource" src="./video.mp4" type="video/mp4" />
+              </video>
+            </article>
+            <article class="card inset follow-camera-pane">
+              <h3>动作捕捉与纠错</h3>
+              <div class="camera-stage">
+                <video id="postureCamera" autoplay muted playsinline></video>
+                <canvas id="poseCanvas"></canvas>
+              </div>
+              <div class="comment-row follow-detect-row">
+                <button id="startDetectBtn" class="pill-btn">开始检测</button>
+                <button id="resetCountBtn" class="pill-btn ghost">重置计数</button>
+                <p id="squatTimerText" class="notice status-pill detect-timer">靠墙静蹲计时：00:00</p>
+              </div>
+              <div class="follow-status-grid pretty">
+                <p id="humanDetectedText" class="notice status-pill">人体识别：未检测到</p>
+                <p id="currentPoseState" class="notice status-pill">当前动作状态：未开始检测</p>
+                <p id="actionHint" class="notice status-pill">动作提示：等待视频进入“靠墙静蹲”阶段…</p>
+                  <p id="poseEngineStatus" class="notice status-pill">识别状态：待启动摄像头</p>
+                </div>
+                <ul id="correctionList" class="simple-list correction-pretty"></ul>
+              </article>
+          </div>
+        </section>
+
+        <section id="assistant" class="tab-content card">
+          <h2>AI智能助手</h2>
+          <p id="careText" class="notice"></p>
+          <div class="assistant-box">
+            <textarea id="aiInput" placeholder="输入你的身体状态和目标，例如：下肢力量弱、希望居家训练"></textarea>
+            <button id="aiAsk" class="pill-btn">获取建议</button>
+          </div>
+          <button id="generatePlanBtn" class="pill-btn">生成个性化康复计划</button>
+          <div id="aiResponse" class="ai-response"></div>
+          <div id="aiPlan" class="ai-response"></div>
+        </section>
+
+        <section id="community" class="tab-content card">
+          <h2>互助社区</h2>
+          <div class="post-editor">
+            <textarea id="postInput" placeholder="发布话题：分享经验 / 求助问题 / 暖心故事"></textarea>
+            <button id="postBtn" class="pill-btn">发布话题</button>
+          </div>
+          <div id="postList"></div>
+        </section>
+
+
+        <section id="therapy" class="tab-content card">
+          <div class="panel-head">
+            <h2>理疗服务</h2>
+            <span>选择省市后匹配上门理疗师</span>
+          </div>
+          <div class="therapy-filters">
+            <select id="provinceSelect"></select>
+            <select id="citySelect"></select>
+            <button id="searchTherapistBtn" class="pill-btn">查找理疗师</button>
+          </div>
+          <div id="therapistList" class="therapist-list"></div>
+        </section>
+
+        <section id="shop" class="tab-content card">
+          <div class="panel-head">
+            <h2>优选商城</h2>
+            <span>价格更优 · 质量可控 · 一站式购买</span>
+          </div>
+          <div id="shopCategory" class="shop-category"></div>
+          <div id="shopWaterfall" class="shop-waterfall"></div>
+        </section>
+
+        <section id="profile" class="tab-content card">
+          <div id="profileAuthBlock" class="profile-auth card inset">
+            <h2>个人中心</h2>
+            <div class="auth-grid">
+              <input id="username" placeholder="输入手机号/用户名" />
+              <input id="password" placeholder="输入密码" type="password" />
+              <div class="auth-actions">
+                <button id="registerBtn" class="pill-btn">注册</button>
+                <button id="loginBtn" class="pill-btn">登录</button>
+                <button id="logoutBtn" class="pill-btn ghost">退出登录</button>
+              </div>
+              <p id="authMessage"></p>
+            </div>
+          </div>
+
+          <div class="profile-layout">
+            <aside class="card inset profile-side">
+              <img id="profileAvatar" class="profile-avatar" src="" alt="avatar" />
+              <h3 id="profileName">访客用户</h3>
+              <p id="profileIdText">ID: --</p>
+              <textarea id="profileBioInput" class="bio-input" placeholder="编辑个人简介"></textarea>
+              <button id="saveBioBtn" class="pill-btn">保存简介</button>
+              <div class="count-row">
+                <div><strong id="followingCount">0</strong><span>关注</span></div>
+                <div><strong id="followersCount">0</strong><span>粉丝</span></div>
+              </div>
+              <div class="avatar-edit">
+                <input id="avatarUrlInput" placeholder="输入头像URL后点击保存" />
+                <button id="saveAvatarBtn" class="pill-btn">保存头像</button>
+                <button id="logoutBtn2" class="pill-btn ghost">退出登录</button>
+              </div>
+            </aside>
+
+            <div class="profile-main">
+              <article class="card inset">
+                <div class="panel-head">
+                  <h3>添加好友</h3>
+                  <button id="openFriendSearch" class="icon-btn" aria-label="添加好友">➕</button>
+                </div>
+                <div id="friendSearchBox" class="friend-search hidden">
+                  <input id="friendKeyword" placeholder="输入用户ID或用户名" />
+                  <button id="friendSearchBtn" class="pill-btn">搜索</button>
+                </div>
+                <div id="friendResultList"></div>
+              </article>
+
+              <article class="card inset">
+                <h3>我的发布</h3>
+                <div id="publishedList"></div>
+              </article>
+
+              <article class="card inset">
+                <h3>收藏内容（帖子/资讯/视频）</h3>
+                <div id="favList"></div>
+              </article>
+
+              <article class="card inset">
+                <h3>历史记录</h3>
+                <div id="historyList"></div>
+              </article>
+
+              <article class="card inset">
+                <h3>私信（与已关注用户）</h3>
+                <div class="dm-controls">
+                  <select id="dmTarget"></select>
+                  <input id="dmInput" placeholder="输入私信内容" />
+                  <button id="dmSendBtn" class="pill-btn">发送</button>
+                </div>
+                <div id="dmThread" class="dm-thread"></div>
+              </article>
+
+              <article class="card inset">
+                <h3>设置</h3>
+                <div class="setting-inline">
+                  <input id="noDisturb" type="checkbox" />
+                  <span>开启免打扰（22:00-07:00） 单次观看提醒阈值（分钟）</span>
+                  <input id="limitMinutes" type="number" min="30" max="240" value="120" disabled />
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="restModal" class="modal hidden">
+      <div class="modal-card">
+        <h3>温馨提醒 💛</h3>
+        <p>你已连续观看视频超过设定时长，建议休息 10 分钟并活动肩颈。</p>
+        <button id="closeRestModal" class="pill-btn">我知道了</button>
+      </div>
+    </div>
+
+
+    <button id="aiFloatBtn" class="ai-float-girl" type="button" aria-label="打开AI助手引导" onclick="window.location.href='./health_island/island.html'">
+      <img src="girl.png" alt="AI助手小女孩" />
+    </button>
+
+    <div id="islandOverlay" class="island-overlay hidden" aria-hidden="true">
+      <section id="islandLoadingScreen" class="island-loading-screen">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <p id="islandLoadingText">正在加载您的专属健康岛屿 0%</p>
+      </section>
+
+      <section id="islandSceneScreen" class="island-scene-screen hidden" aria-label="3D康复社区">
+        <div id="island3DViewport" class="island-viewport"></div>
+        <div id="islandWelcomeDialog" class="island-dialog card">
+          <p>你好呀！这里是你的专属健康岛屿，你可以自由探索不同区域，准备好了吗？</p>
+          <div class="island-actions">
+            <button id="islandReadyBtn" class="pill-btn" type="button">准备好了</button>
+            <button id="islandExitBtn" class="pill-btn ghost" type="button">我要退出</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.164.1/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://unpkg.com/three@0.164.1/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.164.1/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="island3d.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

@@ -1,0 +1,835 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>即刻复能</title>
+  <style>
+    :root {
+      --sky: #8acfe5;
+      --panel: rgba(255, 255, 255, 0.95);
+      --text: #1f2a37;
+      --muted: #5d6b82;
+      --line: #d7e6ef;
+      --brand: #2a91c9;
+      --brand-deep: #1f78a8;
+      --ok: #1d7a47;
+      --warn: #a76a11;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+      background: #000;
+      color: var(--text);
+    }
+
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      transition: opacity .8s ease;
+    }
+
+    .ui-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    #loading-screen {
+      background: var(--sky);
+      color: #fff;
+      pointer-events: auto;
+      flex-direction: column;
+      gap: 16px;
+      transition: opacity .8s ease;
+    }
+
+    #loading-text {
+      font-size: 22px;
+      font-weight: 700;
+      text-shadow: 0 2px 8px rgba(0,0,0,.18);
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid rgba(255,255,255,.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #dialog-box {
+      position: fixed;
+      left: 50%;
+      bottom: 32px;
+      transform: translateX(-50%);
+      width: min(760px, 92vw);
+      z-index: 30;
+      background: var(--panel);
+      border: 2px solid #b4d7ea;
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 20px 60px rgba(9, 44, 58, .24);
+      display: none;
+      opacity: 0;
+      pointer-events: auto;
+    }
+
+    #dialog-content {
+      line-height: 1.7;
+      color: #213547;
+      margin: 0 0 14px;
+      font-size: 16px;
+      font-weight: 500;
+    }
+
+    .btn-group {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: .2s;
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover { background: var(--brand-deep); transform: translateY(-1px); }
+
+    .btn-ghost {
+      background: #edf3f7;
+      color: #2e3d4f;
+      font-weight: 700;
+    }
+
+    .btn-ghost:hover { background: #dbe8f1; transform: translateY(-1px); }
+
+    #feature-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      pointer-events: auto;
+      background: rgba(6, 16, 27, .42);
+      padding: 20px;
+    }
+
+    #feature-modal.open { display: block; }
+
+    .feature-card {
+      width: min(1280px, calc(100vw - 40px));
+      height: min(820px, calc(100vh - 40px));
+      margin: 0 auto;
+      background: rgba(246, 252, 255, .98);
+      border: 1px solid #cce0ea;
+      border-radius: 16px;
+      box-shadow: 0 24px 80px rgba(5, 35, 50, .28);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+    }
+
+    .feature-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(90deg, #ecf8ff, #f9fcff);
+    }
+
+    .feature-title {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: .5px;
+      color: #17405b;
+    }
+
+    .feature-body {
+      padding: 16px;
+      overflow: auto;
+      display: block;
+    }
+
+    .hint-bar {
+      background: #ecf8ff;
+      border: 1px dashed #b7d9eb;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 0 0 14px;
+      color: #245775;
+      font-size: 14px;
+    }
+
+    .video-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .video-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(20, 55, 76, .08);
+      transition: transform .18s ease, box-shadow .18s ease;
+    }
+
+    .video-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 24px rgba(20, 55, 76, .15);
+    }
+
+    .video-card video {
+      width: 100%;
+      height: 140px;
+      object-fit: cover;
+      display: block;
+      background: #111;
+    }
+
+    .video-meta {
+      padding: 10px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .video-title {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.45;
+      color: #1e3344;
+      font-weight: 700;
+    }
+
+    .video-time {
+      margin: 0;
+      color: #4f6476;
+      font-size: 12px;
+    }
+
+    .cinema-stage {
+      display: grid;
+      grid-template-columns: 1.12fr .88fr;
+      gap: 14px;
+      height: 100%;
+    }
+
+    .cinema-player {
+      width: 100%;
+      height: 100%;
+      min-height: 320px;
+      border-radius: 12px;
+      background: #000;
+      border: 1px solid #ccdbe6;
+    }
+
+    .cinema-side {
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+
+    .status-box {
+      border: 1px solid #d8e6ee;
+      border-radius: 12px;
+      background: #fff;
+      padding: 12px;
+      color: #2f4456;
+      line-height: 1.55;
+    }
+
+    .status-ok { color: var(--ok); font-weight: 700; }
+    .status-warn { color: var(--warn); font-weight: 700; }
+
+    .iframe-wrap {
+      height: calc(100% - 4px);
+      border: 1px solid #c9dce8;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+      position: relative;
+    }
+
+    .iframe-wrap.loading::before {
+      content: "模块加载中...";
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: #3b5e78;
+      font-weight: 700;
+      letter-spacing: .3px;
+      background: linear-gradient(180deg, #f5fbff, #edf7ff);
+      z-index: 2;
+    }
+
+    .module-frame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #fff;
+      opacity: 0;
+      transition: opacity .22s ease;
+    }
+
+    .module-frame.is-ready {
+      opacity: 1;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 12px;
+    }
+
+    .chip {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid #c6ddeb;
+      background: #fff;
+      color: #35566f;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    @media (max-width: 980px) {
+      .feature-card {
+        width: calc(100vw - 20px);
+        height: calc(100vh - 20px);
+      }
+      .video-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .cinema-stage {
+        grid-template-columns: 1fr;
+      }
+      .cinema-player { min-height: 240px; }
+      .feature-title { font-size: 18px; }
+    }
+    @media (max-width: 640px) {
+      .video-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+</head>
+<body>
+  <div id="loading-screen" class="ui-layer">
+    <div class="spinner"></div>
+    <div id="loading-text">正在加载您的专属健康岛屿 0%</div>
+  </div>
+
+  <div id="dialog-box">
+    <p id="dialog-content">你好！这里是你的专属健康岛屿。你可以自由探索不同建筑，点击建筑即可开启不同功能。<br />准备好了吗？</p>
+    <div class="btn-group">
+      <button id="btn-exit" class="btn btn-ghost" type="button">我要退出</button>
+      <button id="btn-ready" class="btn btn-primary" type="button">准备好了</button>
+    </div>
+  </div>
+
+  <div id="feature-modal" aria-hidden="true">
+    <section class="feature-card" role="dialog" aria-modal="true" aria-labelledby="feature-title">
+      <header class="feature-head">
+        <h2 id="feature-title" class="feature-title">功能面板</h2>
+        <div class="btn-group">
+          <button id="feature-back" class="btn btn-ghost" type="button" style="display:none;">返回</button>
+          <button id="feature-close" class="btn btn-primary" type="button">关闭</button>
+        </div>
+      </header>
+      <main id="feature-body" class="feature-body"></main>
+    </section>
+  </div>
+
+  <div id="webgl-container"></div>
+
+  <script>
+    let scene, camera, renderer;
+    let girl, ground;
+    let isControllable = false;
+    let isFeatureModalOpen = false;
+
+    const keys = { w: false, a: false, s: false, d: false };
+    const speed = 0.09;
+    const rotationSpeed = 0.03;
+
+    const loadingScreen = document.getElementById('loading-screen');
+    const loadingText = document.getElementById('loading-text');
+    const dialogBox = document.getElementById('dialog-box');
+    const webglContainer = document.getElementById('webgl-container');
+
+    const featureModal = document.getElementById('feature-modal');
+    const featureTitleEl = document.getElementById('feature-title');
+    const featureBodyEl = document.getElementById('feature-body');
+    const featureBackBtn = document.getElementById('feature-back');
+    const featureCloseBtn = document.getElementById('feature-close');
+
+    const videoItems = [
+      { id: 'v1', title: '健身60秒：靠墙静蹲的正确姿势，“蹲”错了膝盖损伤不可逆！', src: '../video.mp4', duration: '01:00' },
+      { id: 'v2', title: '一首音乐挑战开合跳，看看你能做多少？', src: '../video1.mp4', duration: '03:14' },
+      { id: 'v3', title: '下肢康复必做的3个动作！快来和我们练起来', src: '../video2.mp4', duration: '02:32' },
+      { id: 'v4', title: '身体僵得像生锈？5分钟！在家"解锁"全身！', src: '../video3.mp4', duration: '04:06' },
+      { id: 'v5', title: '康复小知识“肩周炎”及家庭康复训练', src: '../video4.mp4', duration: '01:20' },
+      { id: 'v6', title: '康复师分享｜膝关节半月板损伤✅居家康复训练', src: '../video5.mp4', duration: '02:48' }
+    ];
+
+    const featureHistory = [];
+
+    init();
+    animate();
+
+    function init() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xafeeee);
+      scene.fog = new THREE.FogExp2(0xafeeee, 0.015);
+
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.8;
+      webglContainer.appendChild(renderer.domElement);
+
+      const ambientLight = new THREE.AmbientLight(0xfff4e5, 1.2);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffeedd, 1.5);
+      dirLight.position.set(20, 30, 20);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      scene.add(dirLight);
+
+      const manager = new THREE.LoadingManager();
+      manager.onProgress = (url, loaded, total) => {
+        const percent = Math.floor((loaded / total) * 100);
+        loadingText.innerText = `正在加载您的专属健康岛屿 ${percent}%`;
+      };
+
+      manager.onLoad = () => {
+        gsap.to(loadingScreen, {
+          opacity: 0,
+          duration: 0.8,
+          onComplete: () => {
+            loadingScreen.style.display = 'none';
+            dialogBox.style.display = 'block';
+            gsap.to(dialogBox, { opacity: 1, duration: 0.5 });
+          }
+        });
+
+        if (girl && girl.getObjectByName('FrontTarget')) {
+          const frontPos = girl.getObjectByName('FrontTarget').getWorldPosition(new THREE.Vector3());
+          camera.position.copy(frontPos);
+          camera.lookAt(girl.position.x, girl.position.y + 1.2, girl.position.z);
+        }
+      };
+
+      const loader = new THREE.GLTFLoader(manager);
+      const dracoLoader = new THREE.DRACOLoader();
+      dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
+      loader.setDRACOLoader(dracoLoader);
+      loader.load('./compress.glb', (gltf) => {
+        ground = gltf.scene;
+        scene.add(ground);
+      });
+
+      loader.load('./new_girl.glb', (gltf) => {
+        girl = gltf.scene;
+        girl.scale.set(2.5, 2.5, 2.5);
+        girl.position.set(-6, 2, 17);
+        girl.rotation.y = 0;
+
+        const frontTarget = new THREE.Object3D();
+        frontTarget.position.set(4, 1.2, 0);
+        frontTarget.name = 'FrontTarget';
+        girl.add(frontTarget);
+
+        const cameraTarget = new THREE.Object3D();
+        cameraTarget.position.set(-4.5, 2, 0);
+        cameraTarget.name = 'CameraTarget';
+        girl.add(cameraTarget);
+
+        scene.add(girl);
+      });
+
+      document.getElementById('btn-exit').addEventListener('click', () => {
+        window.location.href = '../index.html';
+      });
+
+      document.getElementById('btn-ready').addEventListener('click', () => {
+        gsap.to(dialogBox, {
+          opacity: 0,
+          duration: 0.3,
+          onComplete: () => { dialogBox.style.display = 'none'; }
+        });
+
+        if (!girl || !girl.getObjectByName('CameraTarget')) return;
+        const backPos = girl.getObjectByName('CameraTarget').getWorldPosition(new THREE.Vector3());
+        gsap.to(camera.position, {
+          x: backPos.x,
+          y: backPos.y,
+          z: backPos.z,
+          duration: 2.5,
+          ease: 'power2.inOut',
+          onUpdate: () => { camera.lookAt(girl.position.x, girl.position.y + 1.2, girl.position.z); },
+          onComplete: () => { isControllable = true; }
+        });
+      });
+
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('resize', onWindowResize);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isFeatureModalOpen) closeFeatureModal();
+      });
+
+      featureCloseBtn.addEventListener('click', closeFeatureModal);
+      featureBackBtn.addEventListener('click', () => {
+        const prev = featureHistory.pop();
+        if (prev) prev();
+        else renderCinemaLobby();
+      });
+    }
+
+    function onKeyDown(e) {
+      if (!isControllable || isFeatureModalOpen) return;
+      const key = e.key.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(keys, key)) keys[key] = true;
+      if (e.key === 'ArrowUp') keys.w = true;
+      if (e.key === 'ArrowDown') keys.s = true;
+      if (e.key === 'ArrowLeft') keys.a = true;
+      if (e.key === 'ArrowRight') keys.d = true;
+    }
+
+    function onKeyUp(e) {
+      const key = e.key.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(keys, key)) keys[key] = false;
+      if (e.key === 'ArrowUp') keys.w = false;
+      if (e.key === 'ArrowDown') keys.s = false;
+      if (e.key === 'ArrowLeft') keys.a = false;
+      if (e.key === 'ArrowRight') keys.d = false;
+    }
+
+    function onPointerDown(event) {
+      if (!isControllable || isFeatureModalOpen || !ground) return;
+
+      const mouse = new THREE.Vector2(
+        (event.clientX / window.innerWidth) * 2 - 1,
+        -(event.clientY / window.innerHeight) * 2 + 1
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(mouse, camera);
+
+      const intersects = raycaster.intersectObjects(ground.children, true);
+      if (!intersects.length) return;
+
+      const picked = intersects[0].object;
+      const feature = resolveFeatureFromObject(picked);
+      if (!feature) return;
+      openFeature(feature);
+    }
+
+    function resolveFeatureFromObject(obj) {
+      const names = [];
+      let p = obj;
+      while (p) {
+        if (typeof p.name === 'string' && p.name.trim()) names.push(p.name.toLowerCase());
+        p = p.parent;
+      }
+      const all = names.join('|');
+
+      if (all.includes('cinema_house')) return 'cinema';
+      if (all.includes('recure_house')) return 'therapy';
+      if (all.includes('myhouse')) return 'profile';
+      if (all.includes('board')) return 'sports';
+      if (all.includes('bench') || all.includes('tree')) return 'community';
+      return null;
+    }
+
+    function openFeature(feature) {
+      openFeatureModal();
+      featureBackBtn.style.display = 'none';
+      featureHistory.length = 0;
+
+      if (feature === 'cinema') {
+        renderCinemaLobby();
+      } else if (feature === 'therapy') {
+        featureTitleEl.textContent = '欢迎来到康复小屋！';
+        renderModuleIframe('therapy');
+      } else if (feature === 'profile') {
+        featureTitleEl.textContent = '欢迎回家！';
+        renderModuleIframe('profile');
+      } else if (feature === 'sports') {
+        featureTitleEl.textContent = '资讯公告栏';
+        renderModuleIframe('sports');
+      } else if (feature === 'community') {
+        featureTitleEl.textContent = '欢迎来到互助长椅！';
+        renderModuleIframe('community');
+      }
+    }
+
+    function openFeatureModal() {
+      isFeatureModalOpen = true;
+      featureModal.classList.add('open');
+      featureModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeFeatureModal() {
+      const frame = featureBodyEl.querySelector('iframe');
+      try { frame?.contentWindow?.stopCameraStream?.(); } catch (e) {}
+      featureModal.classList.remove('open');
+      featureModal.setAttribute('aria-hidden', 'true');
+      featureBodyEl.innerHTML = '';
+      isFeatureModalOpen = false;
+      featureBackBtn.style.display = 'none';
+      featureHistory.length = 0;
+    }
+
+    function renderCinemaLobby() {
+      featureTitleEl.textContent = '欢迎来到影音放映室！';
+      featureBackBtn.style.display = 'none';
+      featureBodyEl.innerHTML = `
+        <section class="video-grid" id="cinema-grid"></section>
+      `;
+
+      const grid = document.getElementById('cinema-grid');
+      grid.innerHTML = videoItems.map((item) => `
+        <article class="video-card" data-video-id="${item.id}">
+          <video src="${item.src}" muted playsinline preload="metadata"></video>
+          <div class="video-meta">
+            <h4 class="video-title">${item.title}</h4>
+            <p class="video-time">时长：${item.duration}</p>
+          </div>
+        </article>
+      `).join('');
+
+      grid.querySelectorAll('video').forEach((v) => {
+        v.addEventListener('mouseenter', () => { v.play().catch(() => {}); });
+        v.addEventListener('mouseleave', () => { v.pause(); v.currentTime = 0; });
+      });
+
+      grid.addEventListener('click', (e) => {
+        const card = e.target.closest('.video-card');
+        if (!card) return;
+        const id = card.dataset.videoId;
+        const target = videoItems.find((x) => x.id === id) || videoItems[0];
+        renderCinemaDetail(target, true);
+      });
+    }
+
+    function renderCinemaDetail(videoItem, askFollow) {
+      featureBackBtn.style.display = 'inline-block';
+      featureHistory.push(renderCinemaLobby);
+
+      featureBodyEl.innerHTML = `
+        <div class="cinema-stage">
+          <video id="cinema-video" class="cinema-player" controls preload="metadata">
+            <source src="${videoItem.src}" type="video/mp4" />
+          </video>
+          <aside class="cinema-side">
+            <div class="status-box">
+              <strong>当前视频：</strong><br />${videoItem.title}<br />
+              <span class="status-ok">状态：已进入放映</span>
+            </div>
+            <div class="status-box">点击“开始跟练”后，会进入和基础页一致的跟练模式（包含摄像头权限、姿态识别、动作纠正与计数）。</div>
+            <button id="cinema-follow-btn" class="btn btn-primary" type="button">开始跟练（动作捕捉）</button>
+            <button id="cinema-back-btn" class="btn btn-ghost" type="button">返回视频列表</button>
+          </aside>
+        </div>
+      `;
+
+      document.getElementById('cinema-back-btn').addEventListener('click', renderCinemaLobby);
+      document.getElementById('cinema-follow-btn').addEventListener('click', () => {
+        const ok = window.confirm('是否开启摄像头进行视频跟练？\n开启后会进入跟练弹窗，左侧播放教学视频，右侧进行动作捕捉与纠正。');
+        if (!ok) return;
+        renderCinemaFollow(videoItem.id);
+      });
+
+      if (askFollow) {
+        window.setTimeout(() => {
+          const ok = window.confirm('是否立即开启跟练模式？');
+          if (ok) renderCinemaFollow(videoItem.id);
+        }, 120);
+      }
+    }
+
+    function renderCinemaFollow(videoId) {
+      featureBackBtn.style.display = 'inline-block';
+      featureHistory.push(() => {
+        const target = videoItems.find((x) => x.id === videoId) || videoItems[0];
+        renderCinemaDetail(target, false);
+      });
+
+      featureTitleEl.textContent = '影音放映室 · 跟练模式';
+      featureBodyEl.innerHTML = `
+        <div class="iframe-wrap loading" id="follow-wrap"><iframe id="follow-frame" class="module-frame" src="../index.html" loading="lazy"></iframe></div>
+      `;
+
+      const iframe = document.getElementById('follow-frame');
+      const wrap = document.getElementById('follow-wrap');
+      iframe.addEventListener('load', async () => {
+        try {
+          const w = iframe.contentWindow;
+          const d = iframe.contentDocument;
+          if (!w || !d) return;
+
+          injectFrameShellStyle(d, '#followTraining');
+          if (typeof w.switchTab === 'function') w.switchTab('videos');
+          if ('activeVideoId' in w) w.activeVideoId = videoId;
+
+          if (typeof w.askAndOpenFollowTraining === 'function') {
+            await w.askAndOpenFollowTraining();
+          } else if (typeof w.openFollowTrainingPage === 'function') {
+            await w.openFollowTrainingPage();
+          } else if (typeof w.switchTab === 'function') {
+            w.switchTab('followTraining');
+          }
+
+          if (typeof w.switchTab === 'function') w.switchTab('followTraining');
+          iframe.classList.add('is-ready');
+          wrap?.classList.remove('loading');
+        } catch (err) {
+          featureBodyEl.insertAdjacentHTML('beforeend', '<p class="hint-bar status-warn">跟练模块加载失败，请关闭弹窗后重试。</p>');
+        }
+      }, { once: true });
+    }
+
+    function renderModuleIframe(tabId) {
+      const miniPractice = '';
+      const benchIntro = tabId === 'community' ? `
+        <section class="status-box" style="margin-bottom:12px;background:#f3faff;border-color:#cfe4f2;">
+          <h3 style="margin:0 0 10px;color:#184f73;">大家的近况</h3>
+          <div style="display:grid;gap:8px;margin-bottom:10px;">
+            <div style="padding:8px 10px;border-radius:10px;background:#ffffff;border:1px solid #d8e9f5;color:#2d4e66;">第一次坚持一周！</div>
+            <div style="padding:8px 10px;border-radius:10px;background:#ffffff;border:1px solid #d8e9f5;color:#2d4e66;">今天有人和我一样累吗？</div>
+            <div style="padding:8px 10px;border-radius:10px;background:#ffffff;border:1px solid #d8e9f5;color:#2d4e66;">康复经验分享</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="chip" style="border-color:#b7d6ea;color:#1e5b82;">看看大家</span>
+            <span class="chip" style="border-color:#b7d6ea;color:#1e5b82;">发帖子</span>
+            <span class="chip" style="border-color:#b7d6ea;color:#1e5b82;">让AI帮我写</span>
+          </div>
+        </section>
+      ` : '';
+      featureBodyEl.innerHTML = `
+        ${miniPractice}
+        ${benchIntro}
+        <div class="iframe-wrap loading" id="module-wrap"><iframe id="module-frame" class="module-frame" src="../index.html" loading="lazy"></iframe></div>
+      `;
+
+      const iframe = document.getElementById('module-frame');
+      const wrap = document.getElementById('module-wrap');
+      iframe.addEventListener('load', () => {
+        try {
+          const w = iframe.contentWindow;
+          const d = iframe.contentDocument;
+          if (!w || !d) return;
+
+          injectFrameShellStyle(d, `#${tabId}`, tabId);
+          if (typeof w.switchTab === 'function') w.switchTab(tabId);
+          iframe.classList.add('is-ready');
+          wrap?.classList.remove('loading');
+        } catch (err) {
+          featureBodyEl.insertAdjacentHTML('beforeend', '<p class="hint-bar status-warn">模块加载失败，请关闭弹窗后重试。</p>');
+        }
+      }, { once: true });
+    }
+
+    function injectFrameShellStyle(doc, visibleSelector, tabId) {
+      const style = doc.createElement('style');
+      style.textContent = `
+        .sidebar, .topbar, #restModal, #aiFloatBtn, #islandOverlay { display: none !important; }
+        .menu-item { display: none !important; }
+        .app-shell { display: block !important; grid-template-columns: 1fr !important; min-height: auto !important; }
+        body { background: #eef8ff !important; }
+        main.content { width: 100% !important; max-width: none !important; padding: 14px !important; background: #eef8ff !important; }
+        .tab-content { display: none !important; margin: 0 !important; }
+        .tab-content${visibleSelector} { display: block !important; }
+        .card, .post-item, .therapist-item, .friend-row { border-radius: 12px !important; border-color: #d6e7f2 !important; }
+        .pill-btn, .hub-btn, .shop-chip.active {
+          border-radius: 10px !important;
+          background: #2a91c9 !important;
+          border-color: #2a91c9 !important;
+          color: #fff !important;
+        }
+        .pill-btn.ghost, .shop-chip {
+          background: #eaf5fc !important;
+          border-color: #b8d8ea !important;
+          color: #25597a !important;
+        }
+        .read-btn { display: none !important; }
+        #sports .hub-btn, #sports .collect-btn { background: #eaf5fc !important; color: #25597a !important; border-color: #b8d8ea !important; }
+        #videos.video-detail-mode .video-card-grid { display: none !important; }
+      `;
+      doc.head.appendChild(style);
+
+      if (tabId === 'sports') {
+        const title = doc.querySelector('#sports h2');
+        if (title) title.textContent = '资讯公告栏';
+      }
+    }
+
+    function updateCharacter() {
+      if (!girl || !isControllable || isFeatureModalOpen) return;
+      if (keys.a) girl.rotation.y += rotationSpeed;
+      if (keys.d) girl.rotation.y -= rotationSpeed;
+      if (keys.w) girl.translateX(speed);
+      if (keys.s) girl.translateX(-speed);
+
+      const back = girl.getObjectByName('CameraTarget');
+      if (back) {
+        const targetPos = back.getWorldPosition(new THREE.Vector3());
+        camera.position.lerp(targetPos, 0.1);
+      }
+      camera.lookAt(girl.position.x, girl.position.y + 1.2, girl.position.z);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      updateCharacter();
+      renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+  </script>
+</body>
+</html>
