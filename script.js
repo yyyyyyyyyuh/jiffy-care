@@ -30,9 +30,46 @@ const state = {
 };
 
 const knowledgeData = [
-  '饮食管理：康复期优先高蛋白、低炎性饮食。',
-  '睡眠恢复：固定睡眠时段有助于神经修复。',
-  '疼痛干预：持续疼痛时优先寻求专业理疗评估。',
+  {
+    title: '先热身，再开始',
+    body: '开始居家训练前，先给身体一点准备时间。活动活动肩颈、手腕、脚踝，再做几次轻缓呼吸，能帮助身体慢慢进入状态。不是越快开始越好，而是让自己更舒服、更安心地动起来。',
+  },
+  {
+    title: '动作慢一点更稳',
+    body: '训练时不用急着追求速度，慢一点、稳一点，往往更容易找到发力感觉。尤其是刚开始练习时，先把动作路线做清楚，比一味做很多次更重要。给身体一点适应时间，就是很好的进步。',
+  },
+  {
+    title: '累了就休息一下',
+    body: '康复训练不是拼命坚持，而是学会听身体的话。如果练到明显发紧、发抖，或者感觉注意力开始分散，可以先停下来喝口水、调整呼吸。适当休息不是退步，而是在为下一次更好地完成动作做准备。',
+  },
+  {
+    title: '小目标更容易坚持',
+    body: '与其一开始给自己定很大的目标，不如先从每天几分钟开始。完成一次简单训练、一次打卡，都是值得肯定的小进步。把目标拆小，会更容易坚持，也更容易看见自己一点点变好。',
+  },
+  {
+    title: '环境安全很重要',
+    body: '居家训练前，记得看看身边环境是否整洁安全。地面尽量防滑，周围不要堆放容易碰倒的物品，椅子或扶手要稳固。训练空间准备得更安心，动作时也会更放松、更有底气。',
+  },
+  {
+    title: '疼痛不是硬扛出来的',
+    body: '训练时如果只是轻微发酸、发热，通常是身体在工作；但如果出现明显不适或感觉越来越难受，就要及时停下来观察。照顾好自己的感受，比勉强完成计划更重要，安全永远排在前面。',
+  },
+  {
+    title: '打卡是给自己鼓励',
+    body: '每天打卡不只是记录次数，更是在告诉自己：我在认真照顾身体。哪怕今天只完成了短短一组训练，也值得被看见。把过程记录下来，回头看时，你会更容易发现自己一直在稳稳前进。',
+  },
+  {
+    title: '心情也需要被照顾',
+    body: '康复有时候不会立刻看到变化，着急、失落都是很正常的感受。可以试着把注意力放在今天比昨天多做了一点点什么，而不是只盯着结果。允许自己慢一点，也是在认真和身体站在一起。',
+  },
+  {
+    title: '规律作息能帮上忙',
+    body: '训练之外，规律吃饭、早点休息、适量喝水，也会影响每天的状态。身体恢复往往不是靠某一次特别努力完成，而是靠许多平稳的小习惯慢慢累积起来。把日常照顾好，就是在支持康复。',
+  },
+  {
+    title: '陪伴自己走长一点',
+    body: '康复训练更像一段旅程，不需要和别人比较快慢。今天愿意开始、愿意坚持、愿意再试一次，就已经很了不起。请相信，每一次温和而认真的练习，都会在未来的某一天回到你身上。',
+  },
 ];
 const sportsData = [
   '2026 全国残疾人社区运动会新增轮椅篮球体验组。',
@@ -92,43 +129,43 @@ const videoItems = [
     id: 'v1',
     title: '健身60秒：靠墙静蹲的正确姿势，“蹲”错了膝盖损伤不可逆！',
     src: 'https://yyyyyyyyyuh.github.io/new/video.mp4',
-    cover: 'https://images.pexels.com/photos/6455777/pexels-photo-6455777.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    cover: './video.png',
     duration: '01:00',
   },
   {
     id: 'v2',
     title: '一首音乐挑战开合跳，看看你能做多少？',
     src: 'https://yyyyyyyyyuh.github.io/new/video1.mp4',
-    cover: 'https://images.pexels.com/photos/4498606/pexels-photo-4498606.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    cover: './video1.png',
     duration: '03:14',
   },
   {
     id: 'v3',
     title: '下肢康复必做的4个动作！快来和我们练起来吧',
     src: 'https://yyyyyyyyyuh.github.io/new/video2.mp4',
-    cover: 'https://images.unsplash.com/photo-1549576490-b0b4831ef60a?w=900&auto=format&fit=crop',
+    cover: './video2.png',
     duration: '02:32',
   },
   {
     id: 'v4',
-    title: '下肢恢复训练：安全提升膝踝稳定性',
-    src: 'https://www.w3schools.com/html/mov_bbb.mp4',
-    cover: 'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=900&auto=format&fit=crop',
-    duration: '04:06',
+    title: '身体僵得像生锈？5分钟！跟着北体大运动康复专业同学在家"解锁"全身！',
+    src: './video3.mp4',
+    cover: './video3.png',
+    duration: '05:00',
   },
   {
     id: 'v5',
-    title: '呼吸节律训练：60秒恢复体能状态',
-    src: 'https://www.w3schools.com/html/mov_bbb.mp4',
-    cover: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=900&auto=format&fit=crop',
-    duration: '01:20',
+    title: '康复小知识“肩周炎”及家庭康复训练',
+    src: './video4.mp4',
+    cover: './video4.png',
+    duration: '01:25',
   },
   {
     id: 'v6',
-    title: '睡前放松拉伸：改善睡眠质量的轻训练',
-    src: 'https://www.w3schools.com/html/mov_bbb.mp4',
-    cover: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=900&auto=format&fit=crop',
-    duration: '02:48',
+    title: '康复师分享｜膝关节半月板损伤✅居家康复训练',
+    src: './video5.mp4',
+    cover: './video5.png',
+    duration: '03:07',
   },
 ];
 const video2Override = {
@@ -156,6 +193,15 @@ const videoSourceCandidates = {
     'https://yyyyyyyyyuh.github.io/new/video2.mp4',
     'https://raw.githubusercontent.com/yyyyyyyyyuh/new/codex/replace-ai-button-with-girl-image-38pkkp/video2.mp4',
     'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+  ],
+  v4: [
+    './video3.mp4',
+  ],
+  v5: [
+    './video4.mp4',
+  ],
+  v6: [
+    './video5.mp4',
   ],
 };
 let activeVideoId = videoItems[0].id;
@@ -213,7 +259,7 @@ const therapyMap = {
 };
 
 const shopItems = [
-  { category: '助行设备', name: '轻量助行器', price: '¥299', img: 'https://images.unsplash.com/photo-1542816417-0983678b9c7b?w=600' },
+  { category: '助行设备', name: '轻量助行器', price: '¥299', img: './轻量助行器.png' },
   { category: '康复训练', name: '弹力训练带套装', price: '¥69', img: 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=600' },
   { category: '理疗器械', name: '便携筋膜放松仪', price: '¥199', img: 'https://images.unsplash.com/photo-1593079831268-3381b0db4a77?w=600' },
   { category: '康复训练', name: '平衡训练垫', price: '¥159', img: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=600' },
@@ -387,10 +433,26 @@ function renderCalendar() {
 function renderList(elId, list, category) {
   const daily = todayMetrics();
   const scored = new Set(daily.articleReads);
-  document.getElementById(elId).innerHTML = list
+  const targetEl = document.getElementById(elId);
+  if (!targetEl) return;
+  const isKnowledgeCards = elId === 'knowledgeList';
+  targetEl.classList.toggle('knowledge-card-grid', isKnowledgeCards);
+  targetEl.innerHTML = list
     .map((item, idx) => {
       const readId = `${category}-${idx}`;
       const readDone = scored.has(readId);
+      if (isKnowledgeCards && typeof item === 'object') {
+        const collectValue = `${item.title}：${item.body}`;
+        return `
+          <article class="knowledge-card">
+            <h3>${item.title}</h3>
+            <p>${item.body}</p>
+            <div class="knowledge-card-actions">
+              <button class="hub-btn collect-btn" data-category="${category}" data-item="${collectValue}">收藏</button>
+            </div>
+          </article>
+        `;
+      }
       return `<div>${item} <button class="hub-btn collect-btn" data-category="${category}" data-item="${item}">收藏</button> <button class="hub-btn read-btn" data-read-id="${readId}">${readDone ? '已计分' : '阅读1分钟计分'}</button></div>`;
     })
     .join('');
@@ -835,7 +897,10 @@ async function initLegacyPose() {
 async function openFollowTrainingPage() {
   const item = videoItems.find((x) => x.id === activeVideoId) || videoItems[0];
   const followItem = resolveVideoView(item);
-  const exerciseMode = item.id === 'v2' ? 'jumpingJack' : (item.id === 'v3' ? 'rehabSequence' : 'wallSquat');
+  const followDuration = followItem?.duration || '00:00';
+  const exerciseMode = item.id === 'v2'
+    ? 'jumpingJack'
+    : (item.id === 'v3' ? 'rehabSequence' : (['v4', 'v5', 'v6'].includes(item.id) ? 'mobilityFlow' : 'wallSquat'));
   const followTitle = document.getElementById('followTrainingTitle');
   const followSource = document.getElementById('followTrainingSource');
   const followVideo = document.getElementById('followTrainingVideo');
@@ -860,8 +925,14 @@ async function openFollowTrainingPage() {
   currentPoseState.textContent = '当前动作状态：未开始检测';
   actionHint.textContent = exerciseMode === 'jumpingJack'
     ? '动作提示：开合跳检测将随视频播放立即开始'
-    : (exerciseMode === 'rehabSequence' ? '动作提示：先检测屈髋抬大腿（单腿屈髋屈膝）' : '动作提示：等待视频进入“靠墙静蹲”阶段…');
-  squatTimerText.textContent = exerciseMode === 'jumpingJack' ? '开合跳计数：0 次' : (exerciseMode === 'rehabSequence' ? '阶段完成：0 / 4' : '靠墙静蹲计时：00:00');
+    : (exerciseMode === 'rehabSequence'
+      ? '动作提示：先检测屈髋抬大腿（单腿屈髋屈膝）'
+      : (exerciseMode === 'mobilityFlow' ? '动作提示：跟随视频舒展全身，尽量保持头、肩、髋、膝完整入镜' : '动作提示：等待视频进入“靠墙静蹲”阶段…'));
+  squatTimerText.textContent = exerciseMode === 'jumpingJack'
+    ? '开合跳计数：0 次'
+    : (exerciseMode === 'rehabSequence'
+      ? '阶段完成：0 / 4'
+      : (exerciseMode === 'mobilityFlow' ? `跟练进度：00:00 / ${followDuration}` : '靠墙静蹲计时：00:00'));
   poseEngineStatus.textContent = '识别状态：待启动摄像头';
   accumulatedHoldMs = 0;
   squatStartAt = null;
@@ -883,10 +954,16 @@ async function openFollowTrainingPage() {
     jumpStateFrameAge = 0;
     rehabPhaseIndex = 0;
     rehabPhaseStableFrames = 0;
-    squatTimerText.textContent = exerciseMode === 'jumpingJack' ? '开合跳计数：0 次' : (exerciseMode === 'rehabSequence' ? '阶段完成：0 / 4' : '靠墙静蹲计时：00:00');
+    squatTimerText.textContent = exerciseMode === 'jumpingJack'
+      ? '开合跳计数：0 次'
+      : (exerciseMode === 'rehabSequence'
+        ? '阶段完成：0 / 4'
+        : (exerciseMode === 'mobilityFlow' ? `跟练进度：00:00 / ${followDuration}` : '靠墙静蹲计时：00:00'));
     correctionList.innerHTML = exerciseMode === 'rehabSequence'
       ? '<li>阶段已重置，请从屈髋抬大腿动作开始。</li>'
-      : '<li>计数已重置，请先回到合拢状态再开始动作。</li>';
+      : (exerciseMode === 'mobilityFlow'
+        ? '<li>跟练已重置，请保持完整入镜并跟随视频节奏舒展身体。</li>'
+        : '<li>计数已重置，请先回到合拢状态再开始动作。</li>');
   };
   startDetectBtn.onclick = async () => {
     if (detectionRunning) return;
@@ -910,7 +987,9 @@ async function openFollowTrainingPage() {
         : '识别状态：已切换到 MediaPipe Pose 兼容模式';
       currentPoseState.textContent = exerciseMode === 'jumpingJack'
         ? '当前动作状态：检测中（开合跳）'
-        : (exerciseMode === 'rehabSequence' ? '当前动作状态：检测中（分阶段康复训练）' : '当前动作状态：检测中（等待标准靠墙下蹲）');
+        : (exerciseMode === 'rehabSequence'
+          ? '当前动作状态：检测中（分阶段康复训练）'
+          : (exerciseMode === 'mobilityFlow' ? '当前动作状态：检测中（全身舒展跟练）' : '当前动作状态：检测中（等待标准靠墙下蹲）'));
     } catch (err) {
       const reason = err?.name === 'NotAllowedError'
         ? '摄像头权限被拒绝'
@@ -1047,6 +1126,34 @@ async function openFollowTrainingPage() {
             }
           }
           squatTimerText.textContent = `阶段完成：${Math.min(4, rehabPhaseIndex + (rehabPhaseStableFrames >= 10 ? 1 : 0))} / 4`;
+        } else if (exerciseMode === 'mobilityFlow') {
+          const keypoints = [11, 12, 23, 24, 25, 26, 27, 28];
+          const visiblePoints = keypoints.filter((idx) => (lm[idx]?.visibility ?? 1) > 0.45).length;
+          const leftShoulder = lm[11];
+          const rightShoulder = lm[12];
+          const leftHip = lm[23];
+          const rightHip = lm[24];
+          const leftAnkle = lm[27];
+          const rightAnkle = lm[28];
+          const shoulderTilt = leftShoulder && rightShoulder ? Math.abs(leftShoulder.y - rightShoulder.y) : 0;
+          const hipTilt = leftHip && rightHip ? Math.abs(leftHip.y - rightHip.y) : 0;
+          const legReach = leftHip && rightHip && leftAnkle && rightAnkle
+            ? ((Math.abs(leftAnkle.y - leftHip.y) + Math.abs(rightAnkle.y - rightHip.y)) / 2)
+            : 0;
+
+          actionHint.textContent = '动作提示：跟随视频做全身舒展，保持动作缓慢、呼吸均匀';
+          squatTimerText.textContent = `跟练进度：${formatClock(t * 1000)} / ${followDuration}`;
+
+          if (visiblePoints < 6) {
+            currentPoseState.textContent = '当前动作状态：需调整站位';
+            hints = ['请后退一点，让头、肩、髋、膝和脚踝尽量完整进入画面。'];
+          } else {
+            currentPoseState.textContent = '当前动作状态：全身舒展跟练中';
+            if (shoulderTilt > 0.08) hints.push('保持肩膀放松，尽量避免一高一低。');
+            if (hipTilt > 0.1) hints.push('保持骨盆稳定，左右重心尽量均匀。');
+            if (legReach < 0.18) hints.push('下肢动作可以再舒展开一些，但保持在舒适范围内。');
+            if (!hints.length) hints.push('动作流畅，继续跟随视频节奏完成全身活动。');
+          }
         } else if (t >= 20) {
           actionHint.textContent = '动作提示：靠墙静蹲（背贴墙、膝约90°、大腿接近水平）';
           const analysis = detectWallSquatCorrections(lm);
