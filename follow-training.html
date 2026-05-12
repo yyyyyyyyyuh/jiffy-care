@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>即刻复能 - 视频跟练</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="follow-training-page-body">
+    <div class="follow-training-page">
+      <header class="follow-training-page-header">
+        <a class="brand follow-training-brand" href="./index.html" aria-label="返回即刻复能主页">
+          <img class="brand-logo" src="./图标.jpg" alt="即刻复能图标" />
+          <span>即刻复能</span>
+        </a>
+        <button id="backToIndexBtn" class="pill-btn ghost" type="button">返回视频专区</button>
+      </header>
+
+      <main class="card follow-training-page-shell">
+        <div class="follow-training-page-head">
+          <div>
+            <h1>视频跟练</h1>
+          </div>
+        </div>
+
+        <div class="follow-training-page-grid">
+          <article class="card inset follow-video-pane follow-training-page-video">
+            <h2 id="followTrainingTitle">视频跟练</h2>
+            <video id="followTrainingVideo" controls preload="metadata">
+              <source id="followTrainingSource" src="./video.mp4" type="video/mp4" />
+            </video>
+          </article>
+
+          <article class="card inset follow-camera-pane follow-training-page-camera">
+            <h2>动作捕捉与纠错</h2>
+            <div class="camera-stage follow-training-camera-stage">
+              <video id="postureCamera" autoplay muted playsinline></video>
+              <canvas id="poseCanvas"></canvas>
+            </div>
+
+            <div class="comment-row follow-detect-row follow-training-control-row">
+              <button id="startDetectBtn" class="pill-btn" type="button">开始检测</button>
+              <button id="resetCountBtn" class="pill-btn ghost" type="button">重置计数</button>
+              <p id="squatTimerText" class="notice status-pill detect-timer">靠墙静蹲计时：00:00</p>
+            </div>
+
+            <p id="actionHint" class="notice status-pill">动作提示：点击“开始检测”后开启摄像头。</p>
+
+            <ul id="correctionList" class="simple-list correction-pretty">
+              <li>动作建议：点击“开始检测”后将开启摄像头并进行骨架识别。</li>
+            </ul>
+          </article>
+        </div>
+      </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+    <script src="follow-training.js"></script>
+  </body>
+</html>

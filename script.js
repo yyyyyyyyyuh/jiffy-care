@@ -15,9 +15,13 @@ const checkinType = document.getElementById('checkinType');
 const fatigueLevel = document.getElementById('fatigueLevel');
 const checkinMsg = document.getElementById('checkinMsg');
 const healthScoreValue = document.getElementById('healthScoreValue');
+const DEFAULT_WOMAN_AVATAR = './woman.png';
+const DEFAULT_MAN_AVATAR = './man.png';
 
 const state = {
   user: JSON.parse(localStorage.getItem('rehabUser') || 'null'),
+  token: localStorage.getItem('rehabToken') || '',
+  backendMode: false,
   users: JSON.parse(localStorage.getItem('rehabUsers') || '[]'),
   posts: JSON.parse(localStorage.getItem('rehabPosts') || '[]'),
   favorites: JSON.parse(localStorage.getItem('rehabFavorites') || '[]'),
@@ -27,6 +31,21 @@ const state = {
   dmThreads: JSON.parse(localStorage.getItem('rehabDmThreads') || '{}'),
   profiles: JSON.parse(localStorage.getItem('rehabProfiles') || '{}'),
   userStore: JSON.parse(localStorage.getItem('rehabUserStore') || '{}'),
+  dmPartners: [],
+  unreadDmCount: 0,
+  unreadByUser: {},
+  activePostId: null,
+  selectedProfile: null,
+  communityComposer: {
+    imageUrl: '',
+    imageName: '',
+    videoUrl: '',
+    videoName: '',
+    tags: [],
+    mood: '',
+    panel: '',
+  },
+  profileBioEditing: false,
 };
 
 const knowledgeData = [
@@ -204,6 +223,32 @@ const videoSourceCandidates = {
     './video5.mp4',
   ],
 };
+const digitalHumanDrills = [
+  {
+    id: 'arm-open-back',
+    title: '展臂夹背',
+    desc: '',
+    mode: 'mobilityFlow',
+    cue: '动作放慢一点，打开手臂并轻轻夹背，保持呼吸均匀。',
+    modelPath: './models/man_optimized.glb',
+  },
+  {
+    id: 'shoulder-open',
+    title: '交叉臂拉伸',
+    desc: '',
+    mode: 'mobilityFlow',
+    cue: '双臂交叉抱住身体，慢慢拉伸肩背，保持动作平稳。',
+    modelPath: './models/arm_stretching_optimized.glb',
+  },
+  {
+    id: 'deep-squat',
+    title: '深蹲',
+    desc: '',
+    mode: 'mobilityFlow',
+    cue: '下蹲时膝盖朝向脚尖方向，动作放慢，保持身体稳定。',
+    modelPath: './models/squat_optimized.glb',
+  },
+];
 let activeVideoId = videoItems[0].id;
 let followPromptShown = false;
 let cameraStream = null;
@@ -271,6 +316,588 @@ function save(key, value) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
+async function apiRequest(path, options = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const response = await fetch(path, { ...options, headers });
+  const text = await response.text();
+  let data = {};
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      data = {};
+    }
+  }
+  if (!response.ok) {
+    throw new Error(data.error || `请求失败（${response.status}）`);
+  }
+  return data;
+}
+
+function syncProfilesFromUsers() {
+  const nextProfiles = {};
+  (state.users || []).forEach((user) => {
+    nextProfiles[user.id] = {
+      bio: user.bio || '这个人很神秘，什么都没有留下。',
+      avatar: normalizeAvatarUrl(user.avatar),
+    };
+  });
+  state.profiles = nextProfiles;
+}
+
+function syncRemoteState(payload = {}) {
+  state.backendMode = true;
+  state.user = payload.user || null;
+  state.users = payload.users || [];
+  state.posts = payload.posts || [];
+  state.favorites = payload.favorites || [];
+  state.history = payload.history || [];
+  state.checkins = payload.checkins || [];
+  state.dmPartners = payload.dmPartners || [];
+  state.followingIds = payload.followingIds || [];
+  state.followersCountValue = payload.followersCount || 0;
+  state.unreadDmCount = payload.unreadDmCount || 0;
+  state.unreadByUser = payload.unreadByUser || {};
+  syncProfilesFromUsers();
+  save('rehabUser', state.user);
+}
+
+function persistSession(user, token) {
+  state.user = user;
+  state.token = token;
+  localStorage.setItem('rehabToken', token);
+  save('rehabUser', user);
+}
+
+function clearSession() {
+  state.user = null;
+  state.token = '';
+  localStorage.removeItem('rehabToken');
+  localStorage.removeItem('rehabUser');
+}
+
+async function loadBootstrap() {
+  try {
+    const payload = await apiRequest('/api/bootstrap');
+    syncRemoteState(payload);
+  } catch (error) {
+    state.backendMode = false;
+  }
+}
+
+function formatTimeLabel(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function getPostById(postId) {
+  if (state.backendMode) {
+    return (state.posts || []).find((item) => String(item.id) === String(postId)) || null;
+  }
+  return (userBucket().posts || []).find((item) => String(item.id) === String(postId)) || null;
+}
+
+function summarizeText(text, limit = 92) {
+  const safe = (text || '').trim();
+  if (safe.length <= limit) return safe;
+  return `${safe.slice(0, limit)}...`;
+}
+
+function escapeHtml(text = '') {
+  return String(text)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function normalizeAvatarUrl(value) {
+  const safe = (value || '').trim();
+  return safe || DEFAULT_WOMAN_AVATAR;
+}
+
+function profileAvatarForUserId(userId) {
+  if (!userId) return DEFAULT_WOMAN_AVATAR;
+  const profileAvatar = state.profiles?.[userId]?.avatar;
+  const userAvatar = (state.users || []).find((user) => user.id === userId)?.avatar;
+  return normalizeAvatarUrl(profileAvatar || userAvatar);
+}
+
+function currentAvatar() {
+  return currentUser() ? profileAvatarForUserId(currentUser().id) : DEFAULT_WOMAN_AVATAR;
+}
+
+function summarizeProfileText(text, limit = 24) {
+  const safe = (text || '').trim();
+  if (safe.length <= limit) return safe;
+  return `${safe.slice(0, limit)}...`;
+}
+
+function syncProfileBioEditor() {
+  const bioInput = document.getElementById('profileBioInput');
+  const saveBioBtn = document.getElementById('saveBioBtn');
+  const editable = Boolean(currentUser()) && state.profileBioEditing;
+  if (bioInput) {
+    bioInput.readOnly = !editable;
+    bioInput.classList.toggle('is-readonly', !editable);
+  }
+  if (saveBioBtn) {
+    saveBioBtn.textContent = editable ? '完成' : '编辑简介';
+    saveBioBtn.classList.add('mini-action-btn');
+  }
+}
+
+function cleanupProfilePanels() {
+  ['historyList', 'dmThread', 'noDisturb'].forEach((id) => {
+    document.getElementById(id)?.closest('article')?.remove();
+  });
+}
+
+const communityPreviewPool = [
+  './video.png',
+  './video1.png',
+  './video2.png',
+  './video3.png',
+  './video4.png',
+  './video5.png',
+];
+
+function normalizePostId(post, postKey) {
+  return post?.id ?? postKey ?? 0;
+}
+
+function createLocalPostId() {
+  return `local-post-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+}
+
+function createLocalCommentId() {
+  return `local-comment-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+}
+
+function createLocalComment(content, replyMeta = {}) {
+  const me = currentUser();
+  return {
+    id: createLocalCommentId(),
+    authorId: me?.id || 'guest',
+    author: me?.username || '匿名朋友',
+    content,
+    time: new Date().toISOString(),
+    parentCommentId: replyMeta.parentCommentId || null,
+    replyToUserId: replyMeta.replyToUserId || '',
+    replyToName: replyMeta.replyToName || '',
+  };
+}
+
+function normalizeLocalComment(comment, index = 0) {
+  if (!comment) return createLocalComment('');
+  if (typeof comment === 'string') {
+    return {
+      id: `legacy-comment-${index}`,
+      authorId: 'guest',
+      author: '匿名朋友',
+      content: comment,
+      time: new Date().toISOString(),
+      parentCommentId: null,
+      replyToUserId: '',
+      replyToName: '',
+    };
+  }
+  return {
+    id: comment.id || `legacy-comment-${index}`,
+    authorId: comment.authorId || comment.author_id || 'guest',
+    author: comment.author || '匿名朋友',
+    content: comment.content || '',
+    time: comment.time || comment.created_at || new Date().toISOString(),
+    parentCommentId: comment.parentCommentId || comment.parent_comment_id || null,
+    replyToUserId: comment.replyToUserId || comment.reply_to_user_id || '',
+    replyToName: comment.replyToName || comment.reply_to_name || '',
+  };
+}
+
+function normalizeLocalPost(post, index = 0) {
+  const normalizedComments = (post.comments || []).map((comment, commentIndex) => normalizeLocalComment(comment, commentIndex));
+  const me = currentUser();
+  return {
+    ...post,
+    id: post.id || `legacy-post-${index}`,
+    author: post.author || me?.username || '匿名朋友',
+    author_id: post.author_id || me?.id || 'guest',
+    authorAvatar: normalizeAvatarUrl(post.authorAvatar || profileAvatarForUserId(post.author_id || me?.id || 'guest')),
+    title: post.title || summarizeText(post.content, 18),
+    category: post.category || '经验交流',
+    likes: Number(post.likes || 0),
+    comments: normalizedComments,
+    commentCount: normalizedComments.length,
+    created_at: post.created_at || post.time || new Date().toISOString(),
+    tags: Array.isArray(post.tags) ? post.tags : [],
+    mood: post.mood || '',
+    imageUrl: post.imageUrl || '',
+    imageName: post.imageName || '',
+    videoUrl: post.videoUrl || '',
+    videoName: post.videoName || '',
+  };
+}
+
+function normalizeLocalCommunityData() {
+  if (state.backendMode) return;
+  let changed = false;
+  Object.keys(state.userStore || {}).forEach((key) => {
+    const bucket = state.userStore[key];
+    if (!bucket?.posts) return;
+    const nextPosts = bucket.posts.map((post, index) => {
+      const normalized = normalizeLocalPost(post, index);
+      if (JSON.stringify(normalized) !== JSON.stringify(post)) changed = true;
+      return normalized;
+    });
+    bucket.posts = nextPosts;
+  });
+  if (changed) saveUserBucket();
+}
+
+function previewIndexForPost(post, postKey) {
+  const raw = String(normalizePostId(post, postKey));
+  const total = raw.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return total % communityPreviewPool.length;
+}
+
+function previewImageForPost(post, postKey) {
+  if (post?.imageUrl) return post.imageUrl;
+  return communityPreviewPool[previewIndexForPost(post, postKey)];
+}
+
+function communityRoleForPost(post) {
+  const score = (post.likes || 0) + (post.commentCount ?? (post.comments || []).length);
+  if (score >= 10) return '康复达人';
+  if ((post.category || '').includes('日记')) return '坚持打卡';
+  if ((post.category || '').includes('互助')) return '暖心互助';
+  return '复能伙伴';
+}
+
+function primaryCategoryFromComposer(tags = []) {
+  const preferred = ['经验交流', '求助提问', '康复日记', '暖心互助'];
+  return preferred.find((item) => tags.includes(item)) || '经验交流';
+}
+
+function composerState() {
+  return state.communityComposer;
+}
+
+function clearComposerPanel() {
+  composerState().panel = '';
+  renderComposerAssistPanel();
+}
+
+function resetComposerState() {
+  const composer = composerState();
+  composer.imageUrl = '';
+  composer.imageName = '';
+  composer.videoUrl = '';
+  composer.videoName = '';
+  composer.tags = [];
+  composer.mood = '';
+  composer.panel = '';
+  renderComposerSelectionSummary();
+  renderComposerAssistPanel();
+}
+
+function renderComposerSelectionSummary() {
+  const wrap = document.getElementById('communityComposerSummary');
+  if (!wrap) return;
+  const composer = composerState();
+  const items = [];
+  if (composer.imageName) {
+    items.push(`
+      <div class="composer-media-preview-card">
+        <div class="composer-media-preview-thumb">
+          <img src="${composer.imageUrl}" alt="${escapeHtml(composer.imageName)}" />
+        </div>
+        <div class="composer-media-preview-meta">
+          <span class="composer-media-preview-type">图片</span>
+          <span class="composer-media-preview-name">${escapeHtml(composer.imageName)}</span>
+        </div>
+        <button class="composer-remove-chip" type="button" data-remove-type="image" aria-label="删除图片">×</button>
+      </div>
+    `);
+  }
+  if (composer.videoName) {
+    items.push(`
+      <div class="composer-media-preview-card">
+        <div class="composer-media-preview-thumb">
+          <video src="${composer.videoUrl}" controls preload="metadata"></video>
+        </div>
+        <div class="composer-media-preview-meta">
+          <span class="composer-media-preview-type">视频</span>
+          <span class="composer-media-preview-name">${escapeHtml(composer.videoName)}</span>
+        </div>
+        <button class="composer-remove-chip" type="button" data-remove-type="video" aria-label="删除视频">×</button>
+      </div>
+    `);
+  }
+  composer.tags.forEach((tag) => items.push(`
+    <span class="composer-picked-chip">
+      #${escapeHtml(tag)}
+      <button class="composer-remove-chip" type="button" data-remove-type="tag" data-tag-value="${escapeHtml(tag)}" aria-label="删除标签">×</button>
+    </span>
+  `));
+  if (composer.mood) {
+    items.push(`
+      <span class="composer-picked-chip">
+        心情 ${escapeHtml(composer.mood)}
+        <button class="composer-remove-chip" type="button" data-remove-type="mood" aria-label="删除心情">×</button>
+      </span>
+    `);
+  }
+  wrap.innerHTML = items.join('');
+  wrap.classList.toggle('hidden', items.length === 0);
+}
+
+function renderComposerAssistPanel() {
+  const panel = document.getElementById('communityComposerPanel');
+  if (!panel) return;
+  const composer = composerState();
+  if (!composer.panel) {
+    panel.classList.add('hidden');
+    panel.innerHTML = '';
+    return;
+  }
+  panel.classList.remove('hidden');
+  if (composer.panel === 'tags') {
+    const suggestions = ['经验交流', '求助提问', '康复日记', '暖心互助', '拉伸训练', '居家康复'];
+    panel.innerHTML = `
+      <div class="composer-panel-box">
+        <h4>添加标签</h4>
+        <div class="composer-tag-input-row">
+          <input id="composerCustomTagInput" placeholder="输入自定义标签，回车或点添加" />
+          <button id="composerAddCustomTagBtn" class="pill-btn">添加</button>
+        </div>
+        <div class="composer-panel-section">
+          <div class="composer-panel-label">可选标签</div>
+          <div class="composer-tag-grid">
+            ${suggestions.map((tag) => `<button class="composer-option-chip ${composer.tags.includes(tag) ? 'active' : ''}" data-tag-value="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+    const input = document.getElementById('composerCustomTagInput');
+    input?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        addComposerCustomTag();
+      }
+    });
+    document.getElementById('composerAddCustomTagBtn')?.addEventListener('click', addComposerCustomTag);
+    return;
+  }
+  if (composer.panel === 'mood') {
+    const emojis = ['😀', '🥳', '💪', '😊', '😌', '🤗', '🔥', '🌈'];
+    panel.innerHTML = `
+      <div class="composer-panel-box">
+        <h4>选择心情</h4>
+        <div class="composer-emoji-grid">
+          ${emojis.map((emoji) => `<button class="composer-emoji-btn ${composer.mood === emoji ? 'active' : ''}" data-mood-value="${emoji}">${emoji}</button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+}
+
+function addComposerCustomTag() {
+  const input = document.getElementById('composerCustomTagInput');
+  const value = input?.value.trim();
+  if (!value) return;
+  const composer = composerState();
+  if (!composer.tags.includes(value)) composer.tags.push(value);
+  if (input) input.value = '';
+  renderComposerSelectionSummary();
+  renderComposerAssistPanel();
+}
+
+function communityPostsSource() {
+  if (state.backendMode) return state.posts;
+  normalizeLocalCommunityData();
+  return userBucket().posts;
+}
+
+function buildCommunitySidebar() {
+  const posts = communityPostsSource();
+  const topicList = document.getElementById('communityTopicList');
+  const championList = document.getElementById('communityChampionList');
+  const composerAvatar = document.getElementById('communityComposerAvatar');
+  const me = currentUser();
+
+  if (composerAvatar) {
+    const avatar = me ? profileAvatarForUserId(me.id) : DEFAULT_WOMAN_AVATAR;
+    composerAvatar.src = avatar;
+  }
+
+  if (topicList) {
+    const topicStats = new Map();
+    posts.forEach((post) => {
+      const topic = post.category || '社区动态';
+      const nextValue = (topicStats.get(topic) || 0) + 1;
+      topicStats.set(topic, nextValue);
+    });
+    const topics = [...topicStats.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+    topicList.innerHTML = topics.length
+      ? topics.map(([topic, count], index) => `
+        <div class="community-rank-item">
+          <div class="community-rank-tag">
+            <span class="community-rank-no">${index + 1}</span>
+            <strong>#${topic}</strong>
+          </div>
+          <span>${count} 帖</span>
+        </div>
+      `).join('')
+      : '<div class="community-empty">还没有话题数据，先来发第一条帖子吧。</div>';
+  }
+
+  if (championList) {
+    const userStats = new Map();
+    posts.forEach((post, index) => {
+      const key = post.author_id || post.author || `guest-${index}`;
+      const current = userStats.get(key) || {
+        name: post.author || '匿名朋友',
+        avatar: profileAvatarForUserId(key),
+        score: 0,
+      };
+      current.score += 3 + (post.likes || 0) + (post.commentCount ?? (post.comments || []).length);
+      userStats.set(key, current);
+    });
+    const champions = [...userStats.values()]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+    championList.innerHTML = champions.length
+      ? champions.map((user) => `
+        <div class="community-user-item">
+          <div class="community-user-meta">
+            <img src="${user.avatar}" alt="${user.name}" />
+            <div>
+              <strong>${user.name}</strong>
+              <div class="meta-line"><span>康复达人</span></div>
+            </div>
+          </div>
+          <span>${user.score} 分</span>
+        </div>
+      `).join('')
+      : '<div class="community-empty">还没有达人上榜。</div>';
+  }
+}
+
+function commentTree(comments = []) {
+  const byParent = {};
+  comments.forEach((comment) => {
+    const key = comment.parentCommentId || 'root';
+    byParent[key] = byParent[key] || [];
+    byParent[key].push(comment);
+  });
+  return byParent;
+}
+
+function refreshUnreadBadge() {
+  const badge = document.getElementById('dmUnreadBadge');
+  if (!badge) return;
+  const total = state.unreadDmCount || 0;
+  badge.textContent = String(total);
+  badge.classList.toggle('hidden', total <= 0);
+}
+
+function buildPostCardHtml(post, postKey, active = false) {
+  const postId = normalizePostId(post, postKey);
+  const avatar = profileAvatarForUserId(post.author_id || postKey);
+  const commentCount = post.commentCount ?? (post.comments || []).length;
+  const title = post.title || summarizeText(post.content, 26);
+  const summary = summarizeText(post.content, 88);
+  const preview = previewImageForPost(post, postKey);
+  const likes = post.likes || 0;
+  const role = communityRoleForPost(post);
+  const hasMedia = Boolean(post.imageUrl || post.videoUrl);
+  const previewHtml = hasMedia ? `
+      <div class="community-preview-row">
+        <div class="community-preview">
+          ${post.videoUrl ? `<video src="${post.videoUrl}" muted playsinline preload="metadata"></video>` : `<img src="${preview}" alt="${escapeHtml(title)}" />`}
+          <span class="community-preview-play">▶</span>
+        </div>
+        <p class="community-snippet community-preview-text">${summary}</p>
+      </div>
+    ` : `<p class="community-snippet">${summary}</p>`;
+  return `
+    <article class="community-card ${active ? 'is-active' : ''}">
+      <div class="community-card-head">
+        <div class="community-author">
+          <img src="${avatar}" alt="${post.author}" />
+          <div class="community-author-info">
+            <div class="community-author-line">
+              <button class="community-author-name open-user-profile" data-user-id="${post.author_id || ''}">${post.author}</button>
+              <span class="community-role-badge">${role}</span>
+            </div>
+            <div class="meta-line">
+              <span>${formatTimeLabel(post.created_at || post.time)}</span>
+            </div>
+          </div>
+        </div>
+        <button class="secondary-btn community-more-btn open-post-detail" data-post-id="${postId}">展开</button>
+      </div>
+      <div>
+        <h4 class="community-title">${title}</h4>
+      </div>
+      ${previewHtml}
+      <div class="meta-line">
+        <span class="tag-chip">${post.category || '社区动态'}</span>
+        ${post.mood ? `<span class="tag-chip">${post.mood}</span>` : ''}
+        ${(post.tags || []).filter((tag) => tag !== post.category).slice(0, 2).map((tag) => `<span class="tag-chip">#${escapeHtml(tag)}</span>`).join('')}
+      </div>
+      <div class="community-stat-row">
+        <span class="community-stat">👍 ${likes}</span>
+        <span class="community-stat">💬 ${commentCount}</span>
+        <span class="community-stat">↗ 分享</span>
+      </div>
+      <div class="post-actions">
+        <button onclick="likePost('${postId}')">点赞</button>
+        <button onclick="favPost('${postId}')">收藏</button>
+        <button class="open-post-detail" data-post-id="${postId}">展开讨论</button>
+      </div>
+    </article>
+  `;
+}
+
+function buildCommentBranchHtml(commentMap, parentId = 'root') {
+  const items = commentMap[parentId] || [];
+  return items.map((comment) => {
+    const replyLabel = comment.replyToName ? `回复 ${comment.replyToName}` : '回复';
+    const childHtml = buildCommentBranchHtml(commentMap, comment.id);
+    const replyAction = state.backendMode && currentUser()
+      ? `<div class="comment-actions"><button class="secondary-btn reply-comment-btn" data-comment-id="${comment.id}" data-reply-to-user-id="${comment.authorId}" data-reply-to-name="${comment.author}">${replyLabel}</button></div>`
+      : '';
+    return `
+      <div class="${parentId === 'root' ? 'comment-item' : 'reply-item'}">
+        ${parentId === 'root' ? `<img class="comment-avatar" src="${profileAvatarForUserId(comment.authorId)}" alt="${comment.author}" />` : ''}
+        <div class="comment-main">
+          <div class="meta-line">
+            <button class="secondary-btn open-user-profile" data-user-id="${comment.authorId}">${comment.author}</button>
+            <span>${formatTimeLabel(comment.time)}</span>
+            ${comment.replyToName ? `<span>→ ${comment.replyToName}</span>` : ''}
+          </div>
+          <div class="comment-text">${comment.content}</div>
+          ${replyAction}
+          <div id="reply-form-${comment.id}" class="reply-form hidden">
+            <div class="comment-row">
+              <input id="reply-input-${comment.id}" placeholder="写下你的回复" />
+              <button class="pill-btn submit-reply-btn" data-comment-id="${comment.id}" data-reply-to-user-id="${comment.authorId}">发送</button>
+            </div>
+          </div>
+          ${childHtml ? `<div class="replies-list">${childHtml}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function activeUserKey() {
   return currentUser()?.id || '__guest__';
 }
@@ -297,26 +924,38 @@ function ensureUserModel() {
   state.users = state.users.map((u, idx) => {
     if (!u.id) {
       changed = true;
-      return { ...u, id: `U${1000 + idx}` };
+      return { ...u, id: `U${1000 + idx}`, avatar: normalizeAvatarUrl(u.avatar) };
+    }
+    if (!u.avatar) {
+      changed = true;
+      return { ...u, avatar: DEFAULT_WOMAN_AVATAR };
     }
     return u;
   });
-  const seed = [
-    { id: 'U2001', username: '阳光小宇', password: '123456' },
-    { id: 'U2002', username: '康复小林', password: '123456' },
-  ];
-  seed.forEach((u) => {
-    if (!state.users.find((x) => x.id === u.id || x.username === u.username)) {
-      state.users.push(u);
-      changed = true;
-    }
-  });
+  const removedSeedIds = new Set(['U2001', 'U2002']);
+  const removedSeedNames = new Set(['阳光小宇', '康复小林']);
+  const nextUsers = state.users.filter((u) => !removedSeedIds.has(u.id) && !removedSeedNames.has(u.username));
+  if (nextUsers.length !== state.users.length) {
+    state.users = nextUsers;
+    Object.keys(state.profiles).forEach((id) => {
+      if (removedSeedIds.has(id)) delete state.profiles[id];
+    });
+    Object.keys(state.followGraph || {}).forEach((id) => {
+      if (removedSeedIds.has(id)) delete state.followGraph[id];
+      else state.followGraph[id] = (state.followGraph[id] || []).filter((targetId) => !removedSeedIds.has(targetId));
+    });
+    changed = true;
+  }
   state.users.forEach((u) => {
     if (!state.profiles[u.id]) {
       state.profiles[u.id] = {
         bio: '热爱康复训练与互助交流。',
-        avatar: `https://i.pravatar.cc/120?u=${u.id}`,
+        avatar: DEFAULT_WOMAN_AVATAR,
       };
+      changed = true;
+    }
+    if (!state.profiles[u.id].avatar) {
+      state.profiles[u.id].avatar = DEFAULT_WOMAN_AVATAR;
       changed = true;
     }
   });
@@ -356,6 +995,7 @@ function ensureUserModel() {
 
 function currentUser() {
   if (!state.user) return null;
+  if (state.backendMode) return state.user;
   return state.users.find((u) => u.id === state.user.id) || null;
 }
 
@@ -375,13 +1015,18 @@ function syncUserUI() {
   document.getElementById('welcomeName').textContent = name;
   document.getElementById('sideName').textContent = user?.username || '访客用户';
   document.getElementById('sideState').textContent = user ? `ID:${user.id}` : '未登录';
+  refreshUnreadBadge();
+  syncProfileAuthVisibility();
 }
 
 function syncProfileAuthVisibility() {
   const block = document.getElementById('profileAuthBlock');
   const logout2 = document.getElementById('logoutBtn2');
   const loggedIn = Boolean(currentUser());
-  if (block) block.classList.toggle('hidden', loggedIn);
+  if (block) {
+    block.classList.toggle('hidden', loggedIn);
+    block.style.display = loggedIn ? 'none' : '';
+  }
   if (logout2) logout2.classList.toggle('hidden', !loggedIn);
 }
 
@@ -416,7 +1061,7 @@ function renderCalendar() {
   calendarWeek.innerHTML = weekLabels.map((w) => `<div>${w}</div>`).join('');
 
   const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}-`;
-  const checkins = userBucket().checkins;
+  const checkins = state.backendMode && currentUser() ? state.checkins : userBucket().checkins;
   const doneDays = new Set(checkins.filter((c) => c.date.startsWith(monthPrefix)).map((c) => Number(c.date.slice(-2))));
 
   const startOffset = (firstDay.getDay() + 6) % 7;
@@ -513,7 +1158,20 @@ function renderSportsSection() {
   }
 }
 
-function addFavorite(item, category) {
+async function addFavorite(item, category) {
+  if (state.backendMode && currentUser()) {
+    try {
+      const payload = await apiRequest('/api/favorites', {
+        method: 'POST',
+        body: JSON.stringify({ item, category }),
+      });
+      state.favorites = payload.favorites || [];
+      renderProfileData();
+      return;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   const box = userBucket();
   box.favorites.unshift({ item, category, time: new Date().toLocaleString('zh-CN') });
   box.favorites = box.favorites.slice(0, 50);
@@ -521,7 +1179,20 @@ function addFavorite(item, category) {
   renderProfileData();
 }
 
-function addHistory(item) {
+async function addHistory(item) {
+  if (state.backendMode && currentUser()) {
+    try {
+      const payload = await apiRequest('/api/history', {
+        method: 'POST',
+        body: JSON.stringify({ item }),
+      });
+      state.history = payload.history || [];
+      renderProfileData();
+      return;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   const box = userBucket();
   box.history.unshift(`${new Date().toLocaleTimeString('zh-CN')} ${item}`);
   box.history = box.history.slice(0, 80);
@@ -548,9 +1219,21 @@ function renderVideoCards() {
     .join('');
 }
 
-function renderVideoComments() {
+async function renderVideoComments() {
   const list = document.getElementById('videoCommentList');
   if (!list) return;
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest(`/api/video-comments?videoId=${encodeURIComponent(activeVideoId)}`);
+      const comments = payload.comments || [];
+      list.innerHTML = comments.length
+        ? comments.map((x) => `<p>${x.created_at} · ${x.author}：${x.content}</p>`).join('')
+        : '<p>暂无评论，来发布第一条吧。</p>';
+      return;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   const store = videoCommentsStore();
   const comments = store[activeVideoId] || [];
   list.innerHTML = comments.length ? comments.map((x) => `<p>${x}</p>`).join('') : '<p>暂无评论，来发布第一条吧。</p>';
@@ -677,7 +1360,10 @@ function detectWallSquatCorrections(landmarks) {
   const lAnkle = landmarks[27];
   const rAnkle = landmarks[28];
   if (!lShoulder || !rShoulder || !lHip || !rHip || !lKnee || !rKnee || !lAnkle || !rAnkle) {
-    return ['识别到的人体关键点不足，请完整进入画面。'];
+    return {
+      hints: ['识别到的人体关键点不足，请完整进入画面。'],
+      standard: false,
+    };
   }
 
   const shoulder = { x: (lShoulder.x + rShoulder.x) / 2, y: (lShoulder.y + rShoulder.y) / 2 };
@@ -1196,29 +1882,191 @@ async function openFollowTrainingPage() {
 }
 
 async function askAndOpenFollowTraining() {
-  const join = window.confirm('是否开启摄像头进行视频跟练?\n开启后会进入跟练页面：左侧播放教学视频，右侧通过动作捕捉实时提示你调整姿势');
+  const join = window.confirm('是否开启摄像头进行视频跟练?\n开启后会进入新的跟练页面：左侧播放教学视频，右侧通过动作捕捉实时提示你调整姿势');
   if (!join) return false;
-  await openFollowTrainingPage();
+  window.location.href = `./follow-training.html?video=${encodeURIComponent(activeVideoId)}`;
   return true;
 }
 
 function renderPosts() {
   const list = document.getElementById('postList');
-  const posts = userBucket().posts;
+  if (!list) return;
+  const posts = communityPostsSource();
+  buildCommunitySidebar();
   if (!posts.length) {
-    list.innerHTML = '<p>还没有帖子，来发布第一条鼓励吧！</p>';
+    list.innerHTML = '<div class="community-empty">还没有帖子，来发布第一条交流吧。</div>';
     return;
   }
   list.innerHTML = posts
-    .map((p, i) => `<div class="post-item"><h4>${p.author}</h4><div>${p.content}</div><div class="post-meta"><span>👍 ${p.likes}</span><span>💬 ${p.comments.length}</span></div><div class="post-actions"><button onclick="likePost(${i})">点赞</button><button onclick="favPost(${i})">收藏</button></div><div>${p.comments.map((c) => `<p>— ${c}</p>`).join('')}</div><div class="comment-row"><input id="comment-${i}" placeholder="写下评论..."/><button class="pill-btn" onclick="addComment(${i})">评论</button></div></div>`)
+    .map((p, i) => {
+      const postKey = state.backendMode ? p.id : normalizePostId(p, i);
+      return buildPostCardHtml(p, postKey, String(state.activePostId) === String(postKey));
+    })
     .join('');
 }
 
+function renderDigitalHumanCards() {
+  const grid = document.getElementById('digitalHumanCardGrid');
+  if (!grid) return;
+  grid.innerHTML = digitalHumanDrills
+    .map((item) => `
+      <article class="digital-human-card" data-drill-id="${item.id}">
+        <div
+          class="digital-human-card-preview"
+          data-digital-human-preview="${item.id}"
+          data-model-path="${item.modelPath}"
+        ></div>
+        <div class="digital-human-card-body">
+          <h4>${item.title}</h4>
+        </div>
+      </article>
+    `)
+    .join('');
+  void initDigitalHumanPreviews();
+}
+
+async function ensureDigitalHumanPreviewEngine() {
+  if (!window.THREE) {
+    const threeCandidates = [
+      'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.min.js',
+      'https://unpkg.com/three@0.164.1/build/three.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+    ];
+    for (const src of threeCandidates) {
+      // eslint-disable-next-line no-await-in-loop
+      await loadExternalScript(src);
+      if (window.THREE) break;
+    }
+  }
+  if (window.THREE && !window.THREE.GLTFLoader) {
+    const loaderCandidates = [
+      'https://cdn.jsdelivr.net/npm/three@0.164.1/examples/js/loaders/GLTFLoader.js',
+      'https://unpkg.com/three@0.164.1/examples/js/loaders/GLTFLoader.js',
+      'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js',
+    ];
+    for (const src of loaderCandidates) {
+      // eslint-disable-next-line no-await-in-loop
+      await loadExternalScript(src);
+      if (window.THREE?.GLTFLoader) break;
+    }
+  }
+  if (!window.MeshoptDecoder) {
+    await loadExternalScript('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_decoder.js');
+  }
+  if (window.MeshoptDecoder?.ready) {
+    await window.MeshoptDecoder.ready;
+  }
+  return !!window.THREE?.GLTFLoader;
+}
+
+function fitModelToStage(root, desiredHeight = 2.5) {
+  const box = new window.THREE.Box3().setFromObject(root);
+  const size = box.getSize(new window.THREE.Vector3());
+  const scale = desiredHeight / Math.max(size.y || 1, 0.8);
+  root.scale.setScalar(scale);
+  const scaledBox = new window.THREE.Box3().setFromObject(root);
+  const scaledCenter = scaledBox.getCenter(new window.THREE.Vector3());
+  root.position.x -= scaledCenter.x;
+  root.position.z -= scaledCenter.z;
+  root.position.y -= scaledBox.min.y;
+  root.position.y -= 0.75;
+}
+
+async function initDigitalHumanPreviews() {
+  const holders = Array.from(document.querySelectorAll('[data-digital-human-preview]'));
+  if (!holders.length) return;
+  const ready = await ensureDigitalHumanPreviewEngine();
+  if (!ready) return;
+
+  holders.forEach((holder) => {
+    if (holder.dataset.previewReady === '1') return;
+    holder.dataset.previewReady = '1';
+    holder.innerHTML = '<div class="digital-human-preview-status">数字人动作加载中...</div>';
+    const drill = digitalHumanDrills.find((item) => item.id === holder.dataset.digitalHumanPreview);
+    const modelPath = holder.dataset.modelPath || drill?.modelPath || './models/man_optimized.glb';
+    const width = Math.max(220, holder.clientWidth || 260);
+    const height = Math.max(220, holder.clientHeight || 220);
+    const scene = new window.THREE.Scene();
+    const camera = new window.THREE.PerspectiveCamera(28, width / height, 0.1, 100);
+    camera.position.set(0, 1.48, 6.7);
+    camera.lookAt(0, 0.72, 0);
+    const renderer = new window.THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(width, height);
+    holder.innerHTML = '';
+    holder.appendChild(renderer.domElement);
+
+    const isBrightPreview = drill?.id === 'shoulder-open' || drill?.id === 'deep-squat';
+    scene.add(new window.THREE.HemisphereLight(0xffffff, 0xb8d5ea, isBrightPreview ? 1.95 : 1.6));
+    const keyLight = new window.THREE.DirectionalLight(0xffffff, isBrightPreview ? 1.85 : 1.25);
+    keyLight.position.set(2.8, isBrightPreview ? 4.9 : 5.5, 3.2);
+    scene.add(keyLight);
+    const rimLight = new window.THREE.DirectionalLight(0xd8efff, isBrightPreview ? 1.15 : 0.8);
+    rimLight.position.set(-2.4, isBrightPreview ? 3.1 : 3.8, -2.5);
+    scene.add(rimLight);
+
+    const loader = new window.THREE.GLTFLoader();
+    if (window.MeshoptDecoder && loader.setMeshoptDecoder) {
+      loader.setMeshoptDecoder(window.MeshoptDecoder);
+    }
+    let mixer = null;
+    let modelRoot = null;
+    const clock = new window.THREE.Clock();
+    loader.load(
+      modelPath,
+      (gltf) => {
+        modelRoot = gltf.scene;
+        fitModelToStage(modelRoot, 1.18);
+        scene.add(modelRoot);
+        if (gltf.animations?.length) {
+          mixer = new window.THREE.AnimationMixer(modelRoot);
+          const action = mixer.clipAction(gltf.animations[0]);
+          action.play();
+        }
+      },
+      undefined,
+      (error) => {
+        console.error('Digital human preview model load failed:', error);
+        holder.dataset.previewReady = 'error';
+        holder.innerHTML = '<div class="digital-human-preview-status digital-human-preview-status-error">数字人动作加载失败</div>';
+      },
+    );
+
+    const renderLoop = () => {
+      const delta = clock.getDelta();
+      if (mixer) mixer.update(delta);
+      if (modelRoot && !mixer) modelRoot.rotation.y += delta * 0.55;
+      renderer.render(scene, camera);
+      window.requestAnimationFrame(renderLoop);
+    };
+    renderLoop();
+
+    if ('ResizeObserver' in window) {
+      const resizeObserver = new ResizeObserver(() => {
+        const nextWidth = Math.max(220, holder.clientWidth || width);
+        const nextHeight = Math.max(220, holder.clientHeight || height);
+        camera.aspect = nextWidth / nextHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(nextWidth, nextHeight);
+      });
+      resizeObserver.observe(holder);
+    }
+  });
+}
+
 function getFollowingIds(uid) {
+  if (state.backendMode && currentUser() && currentUser().id === uid) {
+    return state.followingIds || [];
+  }
   return state.followGraph[uid] || [];
 }
 
 function followersCount(uid) {
+  if (state.backendMode && currentUser() && currentUser().id === uid) {
+    return state.followersCountValue || 0;
+  }
+  const target = (state.users || []).find((user) => user.id === uid);
+  if (state.backendMode && target) return target.followers_count || target.followersCount || 0;
   return Object.values(state.followGraph).filter((arr) => arr.includes(uid)).length;
 }
 
@@ -1238,65 +2086,118 @@ function renderProfileData() {
   const historyList = document.getElementById('historyList');
   const publishedList = document.getElementById('publishedList');
   const dmTarget = document.getElementById('dmTarget');
+  const dmThread = document.getElementById('dmThread');
+  const previousDmTarget = dmTarget?.value || '';
 
   if (!me) {
-    avatar.src = 'https://i.pravatar.cc/120?u=guest';
-    name.textContent = '访客用户';
-    idText.textContent = 'ID: --';
+    if (avatar) avatar.src = DEFAULT_WOMAN_AVATAR;
+    if (name) name.textContent = '访客用户';
+    if (idText) idText.textContent = 'ID: --';
     if (bioInput) bioInput.value = '登录后可查看完整个人中心功能。';
-    followingCount.textContent = '0';
-    followers.textContent = '0';
-    favList.innerHTML = '<p>请登录后查看收藏内容</p>';
-    historyList.innerHTML = '<p>请登录后查看历史记录</p>';
-    publishedList.innerHTML = '<p>请登录后查看我的发布</p>';
-    dmTarget.innerHTML = '<option value="">请先登录</option>';
-    document.getElementById('dmThread').innerHTML = '<p>暂无私信</p>';
+    state.profileBioEditing = false;
+    if (followingCount) followingCount.textContent = '0';
+    if (followers) followers.textContent = '0';
+    if (favList) favList.innerHTML = '<p>请登录后查看收藏内容</p>';
+    if (historyList) historyList.innerHTML = '<p>请登录后查看历史记录</p>';
+    if (publishedList) publishedList.innerHTML = '<p>请登录后查看我的发布</p>';
+    if (dmTarget) dmTarget.innerHTML = '<option value="">请先登录</option>';
+    if (dmThread) dmThread.innerHTML = '<p>暂无私信</p>';
+    buildCommunitySidebar();
+    syncProfileBioEditor();
     syncProfileAuthVisibility();
     return;
   }
 
   const profile = state.profiles[me.id] || { bio: '', avatar: '' };
-  avatar.src = profile.avatar || `https://i.pravatar.cc/120?u=${me.id}`;
-  name.textContent = me.username;
-  idText.textContent = `ID: ${me.id}`;
+  if (avatar) avatar.src = normalizeAvatarUrl(profile.avatar || profileAvatarForUserId(me.id));
+  if (name) name.textContent = me.username;
+  if (idText) idText.textContent = `ID: ${me.id}`;
   if (bioInput) bioInput.value = profile.bio || '这个人很神秘，什么都没有留下。';
+  syncProfileBioEditor();
 
   const following = getFollowingIds(me.id);
-  followingCount.textContent = String(following.length);
-  followers.textContent = String(followersCount(me.id));
+  if (followingCount) followingCount.textContent = String(following.length);
+  if (followers) followers.textContent = String(followersCount(me.id));
 
-  const box = userBucket();
-  favList.innerHTML = box.favorites.length
-    ? box.favorites.map((f) => `<p>${f.time} · [${f.category}] ${f.item}</p>`).join('')
+  const favoriteItems = state.backendMode ? state.favorites : userBucket().favorites;
+  const historyItems = state.backendMode ? state.history : userBucket().history;
+  if (favList) {
+    favList.innerHTML = favoriteItems.length
+    ? favoriteItems.map((f) => `
+      <div class="favorite-item">
+        <span class="favorite-category">${f.category}</span>
+        <div class="favorite-copy">
+          <strong>${summarizeProfileText(f.item, 18)}</strong>
+          <span>${summarizeProfileText(f.time, 16)}</span>
+        </div>
+      </div>
+    `).join('')
     : '<p>暂无收藏内容</p>';
+  }
 
-  historyList.innerHTML = box.history.length
-    ? box.history.map((h) => `<p>${h}</p>`).join('')
+  if (historyList) {
+    historyList.innerHTML = historyItems.length
+    ? historyItems.map((h) => `<p>${h}</p>`).join('')
     : '<p>暂无历史记录</p>';
+  }
 
-  const myPosts = box.posts.filter((p) => p.author === me.username).map((p) => `社区帖子：${p.content}`);
-  const myVideos = box.history.filter((h) => h.includes('观看附近视频')).map((h) => `视频记录：${h}`);
+  const sourcePosts = state.backendMode ? state.posts : userBucket().posts;
+  const myPosts = sourcePosts.filter((p) => p.author === me.username || p.author_id === me.id).map((p) => `社区帖子：${p.content}`);
+  const myVideos = historyItems.filter((h) => h.includes('视频') || h.includes('搜索')).map((h) => `互动记录：${h}`);
   const published = [...myPosts, ...myVideos];
-  publishedList.innerHTML = published.length
+  if (publishedList) {
+    publishedList.innerHTML = published.length
     ? published.map((x) => `<div class="published-item">${x}</div>`).join('')
     : '<p>暂未发布内容</p>';
+  }
 
-  const options = following
-    .map((fid) => state.users.find((u) => u.id === fid))
+  const partnerSource = state.backendMode
+    ? (state.dmPartners.length ? state.dmPartners : following.map((fid) => state.users.find((u) => u.id === fid)))
+    : following.map((fid) => state.users.find((u) => u.id === fid));
+  const options = partnerSource
     .filter(Boolean)
-    .map((u) => `<option value="${u.id}">${u.username}（${u.id}）</option>`)
+    .map((u) => {
+      const unread = state.unreadByUser?.[u.id] || u.unreadCount || 0;
+      const suffix = unread > 0 ? ` · ${unread}条未读` : '';
+      return `<option value="${u.id}">${u.username}（${u.id}）${suffix}</option>`;
+    })
     .join('');
-  dmTarget.innerHTML = options || '<option value="">暂无已关注用户</option>';
-  renderDmThread();
+  if (dmTarget) {
+    dmTarget.innerHTML = options || '<option value="">暂无已关注用户</option>';
+    if (previousDmTarget && [...dmTarget.options].some((option) => option.value === previousDmTarget)) {
+      dmTarget.value = previousDmTarget;
+    }
+  }
+  if (dmThread) renderDmThread();
+  buildCommunitySidebar();
   syncProfileAuthVisibility();
 }
 
-function renderFriendResults(keyword = '') {
+async function renderFriendResults(keyword = '') {
   const list = document.getElementById('friendResultList');
   const me = currentUser();
   if (!me) {
     list.innerHTML = '<p>请先登录后添加好友。</p>';
     return;
+  }
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest(`/api/users/search?q=${encodeURIComponent(keyword)}`);
+      state.followingIds = payload.followingIds || [];
+      const following = new Set(state.followingIds);
+      const candidates = payload.users || [];
+      if (!candidates.length) {
+        list.innerHTML = '<p>未找到匹配用户。</p>';
+        return;
+      }
+      list.innerHTML = candidates.map((u) => {
+        const isFollow = following.has(u.id);
+        return `<div class="friend-row"><img src="${normalizeAvatarUrl(u.avatar || profileAvatarForUserId(u.id))}" alt="avatar"/><div><strong>${u.username}</strong><p class="muted">ID: ${u.id}</p><p>${u.bio || '暂无简介'}</p></div><div class="friend-actions"><button class="pill-btn follow-btn" data-uid="${u.id}">${isFollow ? '已关注' : '关注'}</button><button class="pill-btn ghost dm-open-btn" data-uid="${u.id}">私信</button></div></div>`;
+      }).join('');
+      return;
+    } catch (error) {
+      console.error(error);
+    }
   }
   const kw = keyword.trim().toLowerCase();
   const candidates = state.users.filter((u) => u.id !== me.id && (!kw || u.id.toLowerCase().includes(kw) || u.username.toLowerCase().includes(kw)));
@@ -1308,13 +2209,30 @@ function renderFriendResults(keyword = '') {
   list.innerHTML = candidates.map((u) => {
     const p = state.profiles[u.id] || {};
     const isFollow = following.has(u.id);
-    return `<div class="friend-row"><img src="${p.avatar || `https://i.pravatar.cc/120?u=${u.id}`}" alt="avatar"/><div><strong>${u.username}</strong><p class="muted">ID: ${u.id}</p><p>${p.bio || '暂无简介'}</p></div><div class="friend-actions"><button class="pill-btn follow-btn" data-uid="${u.id}">${isFollow ? '已关注' : '关注'}</button><button class="pill-btn ghost dm-open-btn" data-uid="${u.id}">私信</button></div></div>`;
+    return `<div class="friend-row"><img src="${normalizeAvatarUrl(p.avatar || profileAvatarForUserId(u.id))}" alt="avatar"/><div><strong>${u.username}</strong><p class="muted">ID: ${u.id}</p><p>${p.bio || '暂无简介'}</p></div><div class="friend-actions"><button class="pill-btn follow-btn" data-uid="${u.id}">${isFollow ? '已关注' : '关注'}</button><button class="pill-btn ghost dm-open-btn" data-uid="${u.id}">私信</button></div></div>`;
   }).join('');
 }
 
-function toggleFollow(targetId) {
+async function toggleFollow(targetId) {
   const me = currentUser();
   if (!me) return;
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest('/api/follows/toggle', {
+        method: 'POST',
+        body: JSON.stringify({ targetId }),
+      });
+      state.followingIds = payload.followingIds || [];
+      state.followersCountValue = payload.followersCount || 0;
+      await loadBootstrap();
+      renderProfileData();
+      renderFriendResults(document.getElementById('friendKeyword').value);
+      return;
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+  }
   const following = new Set(getFollowingIds(me.id));
   if (following.has(targetId)) following.delete(targetId);
   else following.add(targetId);
@@ -1324,25 +2242,197 @@ function toggleFollow(targetId) {
   renderFriendResults(document.getElementById('friendKeyword').value);
 }
 
-function openDmWith(uid) {
+async function openDmWith(uid) {
   const me = currentUser();
   if (!me) return;
   const following = new Set(getFollowingIds(me.id));
   if (!following.has(uid)) {
-    toggleFollow(uid);
+    await toggleFollow(uid);
   }
   renderProfileData();
   document.getElementById('dmTarget').value = uid;
   renderDmThread();
 }
 
-function renderDmThread() {
+async function openPostDetail(postId) {
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest(`/api/posts/${postId}`);
+      const post = payload.post;
+      if (!post) return;
+      const existing = getPostById(post.id);
+      if (existing) Object.assign(existing, post);
+      else state.posts.unshift(post);
+      state.activePostId = post.id;
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+  } else {
+    state.activePostId = postId;
+  }
+  renderPosts();
+  renderPostDetail();
+}
+
+function renderPostDetail() {
+  const panel = document.getElementById('postDetailPanel');
+  const empty = document.getElementById('postDetailEmpty');
+  const content = document.getElementById('postDetailContent');
+  if (!panel || !empty || !content) return;
+  const post = getPostById(state.activePostId);
+  if (!post) {
+    panel.classList.add('hidden');
+    empty.classList.remove('hidden');
+    content.classList.add('hidden');
+    return;
+  }
+  const comments = post.comments || [];
+  const commentsHtml = buildCommentBranchHtml(commentTree(comments));
+  const detailPostId = normalizePostId(post, state.activePostId);
+  const mediaHtml = post.imageUrl
+    ? `<img class="post-detail-media" src="${post.imageUrl}" alt="${escapeHtml(post.title || '帖子配图')}" />`
+    : (post.videoUrl ? `<video class="post-detail-media" src="${post.videoUrl}" controls preload="metadata"></video>` : '');
+  panel.classList.remove('hidden');
+  empty.classList.add('hidden');
+  content.classList.remove('hidden');
+  content.innerHTML = `
+    <div class="post-detail-thread">
+      <div class="meta-line">
+        <span class="tag-chip">${post.category || '社区动态'}</span>
+        ${post.mood ? `<span class="tag-chip">${post.mood}</span>` : ''}
+        ${(post.tags || []).filter((tag) => tag !== post.category).map((tag) => `<span class="tag-chip">#${escapeHtml(tag)}</span>`).join('')}
+        <span>${formatTimeLabel(post.created_at || post.time)}</span>
+      </div>
+      <h3>${post.title || '帖子详情'}</h3>
+      <div class="community-author">
+        <img src="${profileAvatarForUserId(post.author_id)}" alt="${post.author}" />
+        <div>
+          <button class="secondary-btn open-user-profile" data-user-id="${post.author_id}">${post.author}</button>
+          <div class="meta-line">
+            <span>${post.likes} 次点赞</span>
+            <span>${post.commentCount ?? comments.length} 条评论</span>
+          </div>
+        </div>
+      </div>
+      ${mediaHtml}
+      <div class="post-detail-body">${post.content}</div>
+      <div class="detail-actions">
+        <button class="pill-btn" onclick="likePost('${detailPostId}')">点赞</button>
+        <button class="pill-btn ghost" onclick="favPost('${detailPostId}')">收藏</button>
+        <button class="secondary-btn start-dm-user" data-user-id="${post.author_id}">联系作者</button>
+      </div>
+      <div class="comment-row">
+        <input id="comment-${detailPostId}" placeholder="写下你的评论" />
+        <button class="pill-btn" onclick="addComment('${detailPostId}')">发表评论</button>
+      </div>
+      <div class="comments-tree">${commentsHtml || '<div class="community-empty">还没有评论，欢迎补上第一句回应。</div>'}</div>
+    </div>
+  `;
+}
+
+async function submitReply(postId, commentId, replyToUserId) {
+  const input = document.getElementById(`reply-input-${commentId}`);
+  const content = input?.value.trim();
+  if (!content || !state.backendMode || !currentUser()) return;
+  try {
+    const payload = await apiRequest(`/api/posts/${postId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({
+        content,
+        parentCommentId: commentId,
+        replyToUserId,
+      }),
+    });
+    state.posts = payload.posts || state.posts;
+    state.activePostId = postId;
+    renderPosts();
+    renderPostDetail();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+async function openUserProfileModal(userId) {
+  if (!userId || !state.backendMode) return;
+  try {
+    const payload = await apiRequest(`/api/users/${userId}/profile`);
+    state.selectedProfile = payload.profile || null;
+  } catch (error) {
+    console.error(error);
+    return;
+  }
+  const modal = document.getElementById('userProfileModal');
+  const body = document.getElementById('userProfileModalBody');
+  const profile = state.selectedProfile;
+  if (!modal || !body || !profile) return;
+  const postList = (profile.posts || []).map((post) => `
+    <article class="profile-post-card">
+      <div class="meta-line">
+        <span class="tag-chip">${post.category || '社区动态'}</span>
+        <span>${formatTimeLabel(post.created_at)}</span>
+      </div>
+      <h4>${post.title || summarizeText(post.content, 20)}</h4>
+      <p class="community-snippet">${summarizeText(post.content, 110)}</p>
+      <div class="detail-actions">
+        <button class="secondary-btn open-post-detail" data-post-id="${post.id}">查看帖子</button>
+      </div>
+    </article>
+  `).join('');
+  body.innerHTML = `
+    <div class="profile-summary-grid">
+      <div class="profile-summary-head">
+        <img src="${normalizeAvatarUrl(profile.avatar || profileAvatarForUserId(profile.id))}" alt="${profile.username}" />
+        <div>
+          <h3>${profile.username}</h3>
+          <div class="meta-line">
+            <span>ID: ${profile.id}</span>
+            <span>${profile.postCount || 0} 篇帖子</span>
+          </div>
+          <p class="community-snippet">${profile.bio || '这个人还没有留下更多介绍。'}</p>
+        </div>
+      </div>
+      <div class="count-row">
+        <div><strong>${profile.followingCount || 0}</strong><span>关注</span></div>
+        <div><strong>${profile.followersCount || 0}</strong><span>粉丝</span></div>
+      </div>
+      <div class="profile-summary-actions">
+        ${currentUser()?.id === profile.id ? '' : `<button class="pill-btn follow-from-profile" data-user-id="${profile.id}">${profile.isFollowing ? '已关注' : '关注Ta'}</button>`}
+        ${currentUser()?.id === profile.id ? '' : `<button class="secondary-btn start-dm-user" data-user-id="${profile.id}">发私信</button>`}
+      </div>
+      <div class="profile-summary-posts">
+        ${postList || '<div class="community-empty">Ta 还没有发布帖子。</div>'}
+      </div>
+    </div>
+  `;
+  modal.classList.remove('hidden');
+}
+
+async function renderDmThread() {
   const me = currentUser();
   const target = document.getElementById('dmTarget').value;
   const box = document.getElementById('dmThread');
   if (!me || !target) {
     box.innerHTML = '<p>选择一个已关注用户开始私信。</p>';
     return;
+  }
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest(`/api/messages?withUserId=${encodeURIComponent(target)}&markRead=1`);
+      const msgs = payload.messages || [];
+      state.unreadDmCount = payload.unreadDmCount || 0;
+      state.unreadByUser = payload.unreadByUser || {};
+      state.dmPartners = state.dmPartners.map((partner) => (
+        partner.id === target ? { ...partner, unreadCount: 0 } : partner
+      ));
+      refreshUnreadBadge();
+      box.innerHTML = msgs.length
+        ? msgs.map((m) => `<div class="dm-item ${m.from_id === me.id ? 'me' : ''}"><p>${m.from_id === me.id ? '我' : m.from_name}：${m.text}</p><small>${m.time}</small></div>`).join('')
+        : '<p>还没有私信消息，发一条问候吧。</p>';
+      return;
+    } catch (error) {
+      console.error(error);
+    }
   }
   const key = pairKey(me.id, target);
   const msgs = state.dmThreads[key] || [];
@@ -1548,34 +2638,76 @@ function initIslandEntry() {
   });
 }
 
-window.likePost = (i) => {
+window.likePost = async (postId) => {
+  if (state.backendMode && currentUser()) {
+    try {
+      const payload = await apiRequest(`/api/posts/${postId}/like`, { method: 'POST' });
+      state.posts = payload.posts || [];
+      renderPosts();
+      if (String(state.activePostId) === String(postId)) renderPostDetail();
+      return;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   const posts = userBucket().posts;
-  if (!posts[i]) return;
-  posts[i].likes += 1;
+  const target = posts.find((item) => String(item.id) === String(postId));
+  if (!target) return;
+  target.likes += 1;
   saveUserBucket();
   renderPosts();
+  if (String(state.activePostId) === String(postId)) renderPostDetail();
 };
-window.favPost = (i) => { const posts = userBucket().posts; if (!posts[i]) return; addFavorite(posts[i].content, '社区话题'); };
-window.addComment = (i) => {
-  const input = document.getElementById(`comment-${i}`);
-  if (!input.value.trim()) return;
+window.favPost = async (postId) => {
+  const posts = state.backendMode ? state.posts : userBucket().posts;
+  const finalTarget = state.backendMode
+    ? posts.find((item) => String(item.id) === String(postId))
+    : posts.find((item) => String(item.id) === String(postId));
+  if (!finalTarget) return;
+  await addFavorite(finalTarget.content, '社区话题');
+};
+window.addComment = async (postId) => {
+  const input = document.getElementById(`comment-${postId}`);
+  const text = input?.value.trim();
+  if (!text) return;
+  if (state.backendMode && currentUser()) {
+    try {
+      const payload = await apiRequest(`/api/posts/${postId}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ content: text }),
+      });
+      state.posts = payload.posts || [];
+      state.activePostId = postId;
+      input.value = '';
+      renderPosts();
+      renderPostDetail();
+      return;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   const posts = userBucket().posts;
-  if (!posts[i]) return;
-  posts[i].comments.push(input.value.trim());
+  const target = posts.find((item) => String(item.id) === String(postId));
+  if (!target) return;
+  target.comments = target.comments || [];
+  target.comments.push(createLocalComment(text));
+  target.commentCount = target.comments.length;
+  input.value = '';
   saveUserBucket();
   renderPosts();
+  if (String(state.activePostId) === String(postId)) renderPostDetail();
 };
 
 tabs.forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-document.getElementById('searchBtn').addEventListener('click', () => {
+document.getElementById('searchBtn').addEventListener('click', async () => {
   const keyword = document.getElementById('search').value.trim();
-  addHistory(`搜索：${keyword || '（空）'}`);
+  await addHistory(`搜索：${keyword || '（空）'}`);
 });
 
-checkinBtn.addEventListener('click', () => {
+checkinBtn.addEventListener('click', async () => {
   const minutes = Number(checkinMinutes.value.trim());
   const type = checkinType.value.trim();
   if (!minutes || !type) {
@@ -1584,10 +2716,25 @@ checkinBtn.addEventListener('click', () => {
   }
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const factor = Number(fatigueLevel?.value || 1);
+  if (state.backendMode && currentUser()) {
+    try {
+      const payload = await apiRequest('/api/checkins', {
+        method: 'POST',
+        body: JSON.stringify({ date, minutes, type, fatigue: factor }),
+      });
+      state.checkins = payload.checkins || [];
+      checkinMsg.textContent = `打卡成功：${type}，${minutes} 分钟。`;
+      renderCalendar();
+      return;
+    } catch (error) {
+      checkinMsg.textContent = error.message;
+      return;
+    }
+  }
   const box = userBucket();
   box.checkins = box.checkins.filter((c) => c.date !== date);
   box.checkins.push({ date, minutes, type, user: currentUser()?.username || '访客' });
-  const factor = Number(fatigueLevel?.value || 1);
   const exerciseScore = Math.min(40, minutes * factor);
   const metrics = todayMetrics();
   metrics.exercise = exerciseScore;
@@ -1603,6 +2750,14 @@ document.getElementById('videoCardGrid')?.addEventListener('click', (e) => {
   const card = e.target.closest('.video-tile');
   if (!card) return;
   openVideoDetail(card.dataset.videoId);
+});
+
+document.getElementById('digitalHumanCardGrid')?.addEventListener('click', (e) => {
+  const card = e.target.closest('.digital-human-card');
+  if (!card) return;
+  const drill = digitalHumanDrills.find((item) => item.id === card.dataset.drillId);
+  if (!drill) return;
+  window.location.href = `./digital-human-training.html?drill=${encodeURIComponent(drill.id)}`;
 });
 
 document.getElementById('videoFavBtn')?.addEventListener('click', () => {
@@ -1643,11 +2798,24 @@ document.getElementById('followTrainingVideo')?.addEventListener('ended', () => 
   document.getElementById('actionHint').textContent = '动作提示：本次跟练结束，建议放松股四头肌与臀部。';
 });
 
-document.getElementById('videoCommentBtn')?.addEventListener('click', () => {
+document.getElementById('videoCommentBtn')?.addEventListener('click', async () => {
   const input = document.getElementById('videoCommentInput');
   if (!input) return;
   const content = input.value.trim();
   if (!content) return;
+  if (state.backendMode && currentUser()) {
+    try {
+      await apiRequest('/api/video-comments', {
+        method: 'POST',
+        body: JSON.stringify({ videoId: activeVideoId, content }),
+      });
+      input.value = '';
+      renderVideoComments();
+      return;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   const store = videoCommentsStore();
   store[activeVideoId] = store[activeVideoId] || [];
   store[activeVideoId].unshift(`${new Date().toLocaleTimeString('zh-CN')} · ${content}`);
@@ -1656,6 +2824,219 @@ document.getElementById('videoCommentBtn')?.addEventListener('click', () => {
   input.value = '';
   renderVideoComments();
 });
+
+function setupCommunityLayout() {
+  const community = document.getElementById('community');
+  if (!community || community.dataset.layoutReady === '1') return;
+  community.classList.add('community-page');
+  community.innerHTML = `
+    <div class="community-shell">
+      <div class="community-primary">
+        <div class="panel-head community-head">
+          <div>
+            <h2>互助社区</h2>
+          </div>
+        </div>
+        <article class="community-composer card inset">
+          <div class="community-composer-top">
+            <img id="communityComposerAvatar" class="community-composer-avatar" src="./woman.png" alt="avatar" />
+            <div class="community-composer-fields">
+              <input id="postTitle" maxlength="40" placeholder="用一句话给这条分享起个标题" />
+              <textarea id="postInput" placeholder="分享你的康复时刻、练习收获或正在遇到的小问题"></textarea>
+            </div>
+          </div>
+          <div class="community-composer-actions">
+            <div class="community-toolbar">
+              <div class="community-quick-tools">
+                <button id="composerImageBtn" class="community-tool-btn" type="button">图片</button>
+                <button id="composerVideoBtn" class="community-tool-btn" type="button">视频</button>
+                <button id="composerTagBtn" class="community-tool-btn" type="button">标签</button>
+                <button id="composerMoodBtn" class="community-tool-btn" type="button">心情</button>
+              </div>
+            </div>
+            <button id="postBtn" class="pill-btn community-publish-btn">发布帖子</button>
+          </div>
+          <input id="composerImageInput" class="community-hidden-input" type="file" accept="image/*" />
+          <input id="composerVideoInput" class="community-hidden-input" type="file" accept="video/*" />
+          <div id="communityComposerSummary" class="community-composer-summary hidden"></div>
+          <div id="communityComposerPanel" class="community-composer-panel hidden"></div>
+        </article>
+        <div class="community-feed">
+          <div id="postList" class="community-post-grid"></div>
+        </div>
+        <article id="postDetailPanel" class="card inset post-detail-panel hidden">
+          <div id="postDetailEmpty" class="post-detail-empty">
+            <h3>帖子详情</h3>
+            <p>点开上面任意帖子后，这里会展示完整正文、评论和作者信息。</p>
+          </div>
+          <div id="postDetailContent" class="hidden"></div>
+        </article>
+      </div>
+      <aside class="community-sidebar">
+        <article class="community-side-card">
+          <h3>热门话题榜</h3>
+          <div id="communityTopicList" class="community-rank-list"></div>
+        </article>
+        <article class="community-side-card community-side-card-tall">
+          <h3>活跃达人榜</h3>
+          <div id="communityChampionList" class="community-user-list"></div>
+          <div class="community-side-figure">
+            <span>看看大家都在聊什么</span>
+          </div>
+        </article>
+      </aside>
+    </div>
+  `;
+  community.dataset.layoutReady = '1';
+}
+
+setupCommunityLayout();
+
+function setupCommunityComposerInteractions() {
+  document.getElementById('composerImageBtn')?.addEventListener('click', () => {
+    clearComposerPanel();
+    document.getElementById('composerImageInput')?.click();
+  });
+  document.getElementById('composerVideoBtn')?.addEventListener('click', () => {
+    clearComposerPanel();
+    document.getElementById('composerVideoInput')?.click();
+  });
+  document.getElementById('composerTagBtn')?.addEventListener('click', () => {
+    const composer = composerState();
+    composer.panel = composer.panel === 'tags' ? '' : 'tags';
+    renderComposerAssistPanel();
+  });
+  document.getElementById('composerMoodBtn')?.addEventListener('click', () => {
+    const composer = composerState();
+    composer.panel = composer.panel === 'mood' ? '' : 'mood';
+    renderComposerAssistPanel();
+  });
+  document.getElementById('composerImageInput')?.addEventListener('change', (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const composer = composerState();
+    composer.imageUrl = URL.createObjectURL(file);
+    composer.imageName = file.name;
+    renderComposerSelectionSummary();
+  });
+  document.getElementById('composerVideoInput')?.addEventListener('change', (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const composer = composerState();
+    composer.videoUrl = URL.createObjectURL(file);
+    composer.videoName = file.name;
+    renderComposerSelectionSummary();
+  });
+}
+
+setupCommunityComposerInteractions();
+
+function ensureAvatarPickerModal() {
+  if (document.getElementById('avatarPickerModal')) return;
+  const modal = document.createElement('div');
+  modal.id = 'avatarPickerModal';
+  modal.className = 'modal hidden';
+  modal.innerHTML = `
+    <div class="modal-card avatar-picker-modal-card">
+      <div class="panel-head compact">
+        <h3>选择头像</h3>
+        <button id="closeAvatarPickerModal" class="pill-btn ghost" type="button">关闭</button>
+      </div>
+      <div class="avatar-picker-grid">
+        <button class="avatar-choice-btn" type="button" data-avatar-choice="${DEFAULT_WOMAN_AVATAR}">
+          <img src="${DEFAULT_WOMAN_AVATAR}" alt="woman avatar" />
+        </button>
+        <button class="avatar-choice-btn" type="button" data-avatar-choice="${DEFAULT_MAN_AVATAR}">
+          <img src="${DEFAULT_MAN_AVATAR}" alt="man avatar" />
+        </button>
+        <button id="customAvatarUploadBtn" class="avatar-choice-btn avatar-upload-btn" type="button" aria-label="上传自定义头像">
+          <span>+</span>
+        </button>
+      </div>
+      <input id="customAvatarInput" type="file" accept="image/*" class="community-hidden-input" />
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+async function applyAvatarToCurrentUser(avatarUrl) {
+  const me = currentUser();
+  if (!me || !avatarUrl) return;
+  const safeAvatar = normalizeAvatarUrl(avatarUrl);
+  if (state.backendMode) {
+    try {
+      await apiRequest('/api/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ avatarUrl: safeAvatar }),
+      });
+      await loadBootstrap();
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+  } else {
+    state.profiles[me.id] = {
+      ...(state.profiles[me.id] || {}),
+      avatar: safeAvatar,
+    };
+    state.users = state.users.map((user) => (
+      user.id === me.id ? { ...user, avatar: safeAvatar } : user
+    ));
+    Object.keys(state.userStore || {}).forEach((key) => {
+      const bucket = state.userStore[key];
+      if (!bucket?.posts) return;
+      bucket.posts = bucket.posts.map((post) => {
+        if (post.author_id !== me.id) return post;
+        return { ...post, authorAvatar: safeAvatar };
+      });
+    });
+    save('rehabProfiles', state.profiles);
+    save('rehabUsers', state.users);
+    save('rehabUserStore', state.userStore);
+  }
+  renderPosts();
+  renderPostDetail();
+  renderProfileData();
+  syncUserUI();
+  buildCommunitySidebar();
+  document.getElementById('avatarPickerModal')?.classList.add('hidden');
+}
+
+function setupAvatarPicker() {
+  ensureAvatarPickerModal();
+  const profileAvatar = document.getElementById('profileAvatar');
+  const avatarUrlInput = document.getElementById('avatarUrlInput');
+  const saveAvatarBtn = document.getElementById('saveAvatarBtn');
+  const avatarEdit = document.querySelector('.avatar-edit');
+  avatarUrlInput?.classList.add('hidden');
+  saveAvatarBtn?.classList.add('hidden');
+  avatarEdit?.querySelector('.avatar-edit-hint')?.remove();
+  profileAvatar?.classList.add('is-clickable');
+  profileAvatar?.setAttribute('title', '点击更换头像');
+  profileAvatar?.addEventListener('click', () => {
+    if (!currentUser()) return;
+    document.getElementById('avatarPickerModal')?.classList.remove('hidden');
+  });
+  document.getElementById('closeAvatarPickerModal')?.addEventListener('click', () => {
+    document.getElementById('avatarPickerModal')?.classList.add('hidden');
+  });
+  document.getElementById('avatarPickerModal')?.addEventListener('click', (event) => {
+    if (event.target.id === 'avatarPickerModal') event.currentTarget.classList.add('hidden');
+  });
+  document.getElementById('customAvatarUploadBtn')?.addEventListener('click', () => {
+    document.getElementById('customAvatarInput')?.click();
+  });
+  document.getElementById('customAvatarInput')?.addEventListener('change', (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      applyAvatarToCurrentUser(String(reader.result || ''));
+      event.target.value = '';
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 document.getElementById('generatePlanBtn')?.addEventListener('click', () => {
   aiPlan.innerHTML = '<p>已生成计划：每周5次轻中度训练 + 2次恢复拉伸；重点关注核心稳定、关节活动度与呼吸耐力。</p>';
@@ -1668,39 +3049,128 @@ document.getElementById('aiAsk')?.addEventListener('click', () => {
     : '请告诉我你的障碍情况、训练目标和可用时段，我会给你个性化建议。';
 });
 
-document.getElementById('postBtn').addEventListener('click', () => {
+document.getElementById('postBtn').addEventListener('click', async () => {
   const input = document.getElementById('postInput');
+  const titleInput = document.getElementById('postTitle');
   const content = input.value.trim();
+  const title = titleInput?.value.trim() || '';
+  const composer = composerState();
+  const category = primaryCategoryFromComposer(composer.tags);
   if (!content) return;
+  if (state.backendMode && currentUser()) {
+    try {
+      const payload = await apiRequest('/api/posts', {
+        method: 'POST',
+        body: JSON.stringify({ title, category, content }),
+      });
+      state.posts = payload.posts || [];
+      input.value = '';
+      if (titleInput) titleInput.value = '';
+      resetComposerState();
+      renderPosts();
+      renderProfileData();
+      if (state.posts[0]) openPostDetail(state.posts[0].id);
+      return;
+    } catch (error) {
+      const msg = document.getElementById('authMessage');
+      if (msg) msg.textContent = error.message;
+      return;
+    }
+  }
   const box = userBucket();
-  box.posts.unshift({ author: currentUser()?.username || '匿名朋友', content, likes: 0, comments: [] });
+  const me = currentUser();
+  const postId = createLocalPostId();
+  box.posts.unshift({
+    id: postId,
+    author: me?.username || '匿名朋友',
+    author_id: me?.id || 'guest',
+    authorAvatar: profileAvatarForUserId(me?.id || 'guest'),
+    title: title || content.slice(0, 18),
+    category,
+    content,
+    likes: 0,
+    comments: [],
+    commentCount: 0,
+    created_at: new Date().toISOString(),
+    tags: [...composer.tags],
+    mood: composer.mood,
+    imageUrl: composer.imageUrl,
+    imageName: composer.imageName,
+    videoUrl: composer.videoUrl,
+    videoName: composer.videoName,
+  });
   input.value = '';
+  if (titleInput) titleInput.value = '';
+  resetComposerState();
   saveUserBucket();
   renderPosts();
+  state.activePostId = postId;
+  renderPostDetail();
   renderProfileData();
   renderCalendar();
 });
 
 const registerBtn = document.getElementById('registerBtn');
-if (registerBtn) registerBtn.addEventListener('click', () => {
+if (registerBtn) registerBtn.addEventListener('click', async () => {
   const username = document.getElementById('username').value.trim();
   const password = document.getElementById('password').value.trim();
   const msg = document.getElementById('authMessage') || { textContent: '' };
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      });
+      persistSession(payload.user, payload.token);
+      await loadBootstrap();
+      msg.textContent = `注册成功，欢迎 ${payload.user.username}`;
+      syncUserUI();
+      renderProfileData();
+      renderPosts();
+      renderCalendar();
+      switchTab('profile');
+      return;
+    } catch (error) {
+      msg.textContent = error.message;
+      return;
+    }
+  }
   if (!username || !password) return (msg.textContent = '请输入手机号/用户名和密码');
   if (state.users.find((u) => u.username === username)) return (msg.textContent = '用户已存在');
   const id = `U${Math.floor(1000 + Math.random() * 9000)}`;
-  state.users.push({ id, username, password });
-  state.profiles[id] = { bio: '这个人很神秘，什么都没有留下。', avatar: `https://i.pravatar.cc/120?u=${id}` };
+  state.users.push({ id, username, password, avatar: DEFAULT_WOMAN_AVATAR });
+  state.profiles[id] = { bio: '这个人很神秘，什么都没有留下。', avatar: DEFAULT_WOMAN_AVATAR };
   save('rehabUsers', state.users);
   save('rehabProfiles', state.profiles);
   msg.textContent = `注册成功，你的用户ID是 ${id}`;
 });
 
 const loginBtn = document.getElementById('loginBtn');
-if (loginBtn) loginBtn.addEventListener('click', () => {
+if (loginBtn) loginBtn.addEventListener('click', async () => {
   const username = document.getElementById('username').value.trim();
   const password = document.getElementById('password').value.trim();
   const msg = document.getElementById('authMessage') || { textContent: '' };
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      });
+      persistSession(payload.user, payload.token);
+      await loadBootstrap();
+      msg.textContent = `登录成功，欢迎 ${username}`;
+      syncUserUI();
+      renderProfileData();
+      renderPosts();
+      renderCalendar();
+      renderHealthScore();
+      switchTab('profile');
+      return;
+    } catch (error) {
+      msg.textContent = error.message;
+      return;
+    }
+  }
   const user = state.users.find((u) => u.username === username && u.password === password);
   if (!user) return (msg.textContent = '登录失败，请检查账号或密码');
   state.user = { id: user.id, username: user.username };
@@ -1715,9 +3185,18 @@ if (loginBtn) loginBtn.addEventListener('click', () => {
 });
 
 const logoutBtn = document.getElementById('logoutBtn');
-if (logoutBtn) logoutBtn.addEventListener('click', () => {
-  state.user = null;
-  localStorage.removeItem('rehabUser');
+if (logoutBtn) logoutBtn.addEventListener('click', async () => {
+  if (state.backendMode) {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } catch (error) {
+      console.error(error);
+    }
+    clearSession();
+  } else {
+    state.user = null;
+    localStorage.removeItem('rehabUser');
+  }
   const msg = document.getElementById('authMessage');
   if (msg) msg.textContent = '已退出登录';
   syncUserUI();
@@ -1729,9 +3208,18 @@ if (logoutBtn) logoutBtn.addEventListener('click', () => {
 
 
 const logoutBtn2 = document.getElementById('logoutBtn2');
-if (logoutBtn2) logoutBtn2.addEventListener('click', () => {
-  state.user = null;
-  localStorage.removeItem('rehabUser');
+if (logoutBtn2) logoutBtn2.addEventListener('click', async () => {
+  if (state.backendMode) {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } catch (error) {
+      console.error(error);
+    }
+    clearSession();
+  } else {
+    state.user = null;
+    localStorage.removeItem('rehabUser');
+  }
   const msg = document.getElementById('authMessage');
   if (msg) msg.textContent = '已退出登录';
   syncUserUI();
@@ -1742,6 +3230,11 @@ if (logoutBtn2) logoutBtn2.addEventListener('click', () => {
 });
 
 document.body.addEventListener('click', (e) => {
+  const avatarChoiceBtn = e.target.closest('.avatar-choice-btn');
+  if (avatarChoiceBtn?.dataset.avatarChoice) {
+    applyAvatarToCurrentUser(avatarChoiceBtn.dataset.avatarChoice);
+    return;
+  }
   if (e.target.classList.contains('collect-btn')) addFavorite(e.target.dataset.item, e.target.dataset.category);
   if (e.target.classList.contains('read-btn')) {
     const readId = e.target.dataset.readId;
@@ -1759,6 +3252,62 @@ document.body.addEventListener('click', (e) => {
   }
   if (e.target.classList.contains('follow-btn')) toggleFollow(e.target.dataset.uid);
   if (e.target.classList.contains('dm-open-btn')) openDmWith(e.target.dataset.uid);
+  if (e.target.classList.contains('open-post-detail')) openPostDetail(e.target.dataset.postId);
+  if (e.target.classList.contains('open-user-profile')) openUserProfileModal(e.target.dataset.userId);
+  if (e.target.classList.contains('start-dm-user')) {
+    openDmWith(e.target.dataset.userId);
+    switchTab('profile');
+  }
+  if (e.target.classList.contains('follow-from-profile')) {
+    toggleFollow(e.target.dataset.userId).then(() => openUserProfileModal(e.target.dataset.userId));
+  }
+  if (e.target.classList.contains('reply-comment-btn')) {
+    document.getElementById(`reply-form-${e.target.dataset.commentId}`)?.classList.toggle('hidden');
+  }
+  if (e.target.classList.contains('submit-reply-btn')) {
+    submitReply(state.activePostId, e.target.dataset.commentId, e.target.dataset.replyToUserId);
+  }
+  if (e.target.classList.contains('composer-option-chip')) {
+    const tag = e.target.dataset.tagValue;
+    if (!tag) return;
+    const composer = composerState();
+    if (composer.tags.includes(tag)) composer.tags = composer.tags.filter((item) => item !== tag);
+    else composer.tags.push(tag);
+    renderComposerSelectionSummary();
+    renderComposerAssistPanel();
+  }
+  if (e.target.classList.contains('composer-emoji-btn')) {
+    const mood = e.target.dataset.moodValue;
+    if (!mood) return;
+    composerState().mood = mood;
+    renderComposerSelectionSummary();
+    renderComposerAssistPanel();
+  }
+  if (e.target.classList.contains('composer-remove-chip')) {
+    const composer = composerState();
+    const removeType = e.target.dataset.removeType;
+    if (removeType === 'image') {
+      composer.imageUrl = '';
+      composer.imageName = '';
+      const input = document.getElementById('composerImageInput');
+      if (input) input.value = '';
+    }
+    if (removeType === 'video') {
+      composer.videoUrl = '';
+      composer.videoName = '';
+      const input = document.getElementById('composerVideoInput');
+      if (input) input.value = '';
+    }
+    if (removeType === 'tag') {
+      const tag = e.target.dataset.tagValue;
+      composer.tags = composer.tags.filter((item) => item !== tag);
+    }
+    if (removeType === 'mood') {
+      composer.mood = '';
+    }
+    renderComposerSelectionSummary();
+    renderComposerAssistPanel();
+  }
 });
 
 const openFriendSearchBtn = document.getElementById('openFriendSearch');
@@ -1772,35 +3321,74 @@ if (friendSearchBtn) friendSearchBtn.addEventListener('click', () => {
 });
 
 const saveAvatarBtn = document.getElementById('saveAvatarBtn');
-if (saveAvatarBtn) saveAvatarBtn.addEventListener('click', () => {
+if (saveAvatarBtn) saveAvatarBtn.addEventListener('click', async () => {
   const me = currentUser();
   if (!me) return;
-  const url = document.getElementById('avatarUrlInput').value.trim();
+  const url = document.getElementById('avatarUrlInput')?.value.trim();
   if (!url) return;
-  state.profiles[me.id] = { ...(state.profiles[me.id] || {}), avatar: url };
-  save('rehabProfiles', state.profiles);
-  renderProfileData();
+  await applyAvatarToCurrentUser(url);
 });
 
 const dmTargetEl = document.getElementById('dmTarget');
 if (dmTargetEl) dmTargetEl.addEventListener('change', renderDmThread);
 
 const saveBioBtn = document.getElementById('saveBioBtn');
-if (saveBioBtn) saveBioBtn.addEventListener('click', () => {
+if (saveBioBtn) saveBioBtn.addEventListener('click', async () => {
   const me = currentUser();
   if (!me) return;
-  const bio = document.getElementById('profileBioInput').value.trim();
+  const bioInput = document.getElementById('profileBioInput');
+  if (!state.profileBioEditing) {
+    state.profileBioEditing = true;
+    syncProfileBioEditor();
+    bioInput?.focus();
+    bioInput?.setSelectionRange?.(bioInput.value.length, bioInput.value.length);
+    return;
+  }
+  const bio = bioInput.value.trim();
+  if (state.backendMode) {
+    try {
+      await apiRequest('/api/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ bio: bio || '这个人很神秘，什么都没有留下。' }),
+      });
+      await loadBootstrap();
+      state.profileBioEditing = false;
+      renderProfileData();
+      return;
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+  }
   state.profiles[me.id] = { ...(state.profiles[me.id] || {}), bio: bio || '这个人很神秘，什么都没有留下。' };
   save('rehabProfiles', state.profiles);
+  state.profileBioEditing = false;
   renderProfileData();
 });
 
 const dmSendBtn = document.getElementById('dmSendBtn');
-if (dmSendBtn) dmSendBtn.addEventListener('click', () => {
+if (dmSendBtn) dmSendBtn.addEventListener('click', async () => {
   const me = currentUser();
   const targetId = document.getElementById('dmTarget').value;
   const text = document.getElementById('dmInput').value.trim();
   if (!me || !targetId || !text) return;
+  if (state.backendMode) {
+    try {
+      const payload = await apiRequest('/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({ targetId, text }),
+      });
+      state.unreadDmCount = payload.unreadDmCount || state.unreadDmCount || 0;
+      state.unreadByUser = payload.unreadByUser || state.unreadByUser || {};
+      refreshUnreadBadge();
+      document.getElementById('dmInput').value = '';
+      renderDmThread();
+      return;
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+  }
   const key = pairKey(me.id, targetId);
   const target = state.users.find((u) => u.id === targetId);
   state.dmThreads[key] = state.dmThreads[key] || [];
@@ -1819,6 +3407,12 @@ if (noDisturbEl && limitMinutesEl) {
 }
 
 document.getElementById('closeRestModal').addEventListener('click', () => restModal.classList.add('hidden'));
+document.getElementById('closeUserProfileModal')?.addEventListener('click', () => {
+  document.getElementById('userProfileModal')?.classList.add('hidden');
+});
+document.getElementById('userProfileModal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'userProfileModal') e.currentTarget.classList.add('hidden');
+});
 
 const video = document.getElementById('rehabVideo');
 let watchedSeconds = 0;
@@ -1985,8 +3579,11 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-function init() {
+async function init() {
   ensureUserModel();
+  await loadBootstrap();
+  cleanupProfilePanels();
+  setupAvatarPicker();
   todayDate.textContent = new Date().toLocaleDateString('zh-CN');
   renderPlans();
   renderCalendar();
@@ -1994,6 +3591,7 @@ function init() {
   renderList('knowledgeList', knowledgeData, '健康知识');
   renderSportsSection();
   renderVideoCards();
+  renderDigitalHumanCards();
   closeVideoDetail();
   initTherapyFilters();
   renderTherapistsByRegion();
@@ -2005,11 +3603,13 @@ function init() {
     renderShop(e.target.dataset.category);
   });
   renderPosts();
+  renderPostDetail();
   syncUserUI();
   renderHealthScore();
   renderFriendResults();
   renderProfileData();
   syncProfileAuthVisibility();
+  refreshUnreadBadge();
   initIslandEntry();
 }
 

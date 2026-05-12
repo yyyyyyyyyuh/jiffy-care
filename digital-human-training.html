@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>即刻复能 - 智能数字人跟练</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="digital-human-page-body">
+    <div class="digital-human-page">
+      <header class="digital-human-page-header">
+        <a class="brand digital-human-brand" href="./index.html" aria-label="返回即刻复能首页">
+          <img class="brand-logo" src="./图标.jpg" alt="即刻复能图标" />
+          <span>即刻复能</span>
+        </a>
+        <button id="backToVideosBtn" class="pill-btn ghost" type="button">返回视频专区</button>
+      </header>
+
+      <main class="card digital-human-page-shell">
+        <div class="digital-human-page-head">
+          <h1>智能数字人跟练</h1>
+        </div>
+
+        <div class="digital-human-page-grid">
+          <article class="card inset digital-human-demo-pane">
+            <div class="digital-human-meta">
+              <h2 id="digitalHumanTitle">数字人动作示范</h2>
+            </div>
+            <div id="digitalHumanStage" class="digital-human-stage"></div>
+          </article>
+
+          <article class="card inset digital-human-camera-pane">
+            <h2>动作捕捉与智能纠错</h2>
+            <div class="camera-stage follow-training-camera-stage">
+              <video id="postureCamera" autoplay muted playsinline></video>
+              <canvas id="poseCanvas"></canvas>
+            </div>
+
+            <div class="comment-row follow-detect-row digital-human-control-row">
+              <button id="startDetectBtn" class="pill-btn" type="button">开始检测</button>
+              <button id="resetCountBtn" class="pill-btn ghost" type="button">重置计数</button>
+              <p id="squatTimerText" class="notice status-pill detect-timer">训练计时: 00:00</p>
+            </div>
+
+            <p id="actionHint" class="notice status-pill">动作提示：点击“开始检测”后开启摄像头。</p>
+            <ul id="correctionList" class="simple-list correction-pretty">
+              <li>动作建议：先参考左侧数字人姿态，再开启检测开始跟练。</li>
+            </ul>
+          </article>
+        </div>
+      </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_decoder.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.164.1/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="digital-human-training.js"></script>
+  </body>
+</html>

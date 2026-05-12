@@ -123,6 +123,15 @@
             </article>
           </div>
 
+          <section class="digital-human-library card inset">
+            <div class="panel-head compact">
+              <div>
+                <h3>智能数字人跟练</h3>
+              </div>
+            </div>
+            <div id="digitalHumanCardGrid" class="digital-human-card-grid"></div>
+          </section>
+
         </section>
 
         <section id="followTraining" class="tab-content card">
@@ -172,12 +181,37 @@
         </section>
 
         <section id="community" class="tab-content card">
-          <h2>互助社区</h2>
-          <div class="post-editor">
-            <textarea id="postInput" placeholder="发布话题：分享经验 / 求助问题 / 暖心故事"></textarea>
-            <button id="postBtn" class="pill-btn">发布话题</button>
+          <div class="panel-head">
+            <div>
+              <h2>互助社区</h2>
+              <p class="notice">这里适合分享真实恢复体验，也适合认真接住别人的求助。</p>
+            </div>
+            <div class="community-toolbar">
+              <select id="postCategory">
+                <option value="经验交流">经验交流</option>
+                <option value="求助提问">求助提问</option>
+                <option value="康复日记">康复日记</option>
+                <option value="暖心互助">暖心互助</option>
+              </select>
+            </div>
           </div>
-          <div id="postList"></div>
+          <div class="post-editor rich">
+            <input id="postTitle" maxlength="40" placeholder="标题" />
+            <textarea id="postInput" placeholder="写下你的分享、困惑或近况"></textarea>
+            <button id="postBtn" class="pill-btn">发布帖子</button>
+          </div>
+          <div class="community-layout">
+            <div class="community-feed">
+              <div id="postList"></div>
+            </div>
+            <article id="postDetailPanel" class="card inset post-detail-panel hidden">
+              <div id="postDetailEmpty" class="post-detail-empty">
+                <h3>帖子详情</h3>
+                <p>点开左侧任意帖子，这里会展示完整正文、评论楼层和作者入口。</p>
+              </div>
+              <div id="postDetailContent" class="hidden"></div>
+            </article>
+          </div>
         </section>
 
 
@@ -265,7 +299,10 @@
               </article>
 
               <article class="card inset">
-                <h3>私信（与已关注用户）</h3>
+                <div class="panel-head compact">
+                  <h3>私信</h3>
+                  <span id="dmUnreadBadge" class="count-badge hidden">0</span>
+                </div>
                 <div class="dm-controls">
                   <select id="dmTarget"></select>
                   <input id="dmInput" placeholder="输入私信内容" />
@@ -296,6 +333,15 @@
       </div>
     </div>
 
+    <div id="userProfileModal" class="modal hidden">
+      <div class="modal-card profile-modal-card">
+        <div class="panel-head compact">
+          <h3>用户主页</h3>
+          <button id="closeUserProfileModal" class="pill-btn ghost" type="button">关闭</button>
+        </div>
+        <div id="userProfileModalBody"></div>
+      </div>
+    </div>
 
     <button id="aiFloatBtn" class="ai-float-girl" type="button" aria-label="打开AI助手引导" onclick="window.location.href='./health_island/island.html'">
       <img src="girl.png" alt="AI助手小女孩" />
@@ -319,8 +365,9 @@
       </section>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_decoder.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.164.1/examples/js/loaders/GLTFLoader.js"></script>
     <script src="https://unpkg.com/three@0.164.1/build/three.min.js"></script>
